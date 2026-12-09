@@ -1,0 +1,1963 @@
+/* 主界面：4 tab（开包 / 图鉴 / 展示位 / 设置），布局照 Steam 手机版。
+ *
+ * 【启动顺序】卡池 meta+core → attach 经济 → 读档 → 首屏渲染 → 离线结算（分帧）→ 名字/封面后台补
+ *   先渲染再结算，避免结算把首屏拖白。
+ * 【图鉴】增量加载（首屏 60 格，滚到底再 +60）而不是完整虚拟滚动：
+ *   一屏 20 格 × canvas 绘制 ≈ 2ms，60 格 6ms，增量足够；完整虚拟滚动留到真机实测卡再上。
+ *   名字搜索要走全量 20 万次 substring，只做防抖 + 截断 200 条。
+ */
+(function () {
+  'use strict';
+
+  const P = window.SC.pool, PK = window.SC.packs, ECO = window.SC.eco,
+    SAVE = window.SC.save, DISC = window.SC.disc, BM = window.SC.bm;
+
+  const RNAME = ['?', 'N', 'R', 'SR', 'SSR', 'UR'];
+  const CLS = ['Q', 'N', 'R', 'SR', 'SSR', 'UR'];
+
+  const $ = (id) => document.getElementById(id);
+  const content = $('content');
+
+  const st = {
+    packId: 'standard',
+    mode: 'all',
+    rar: -1,
+    q: '',
+    sort: 'index',       // 图鉴排序：index=上架顺序（默认，appid 升序）price/new/rarity
+    colList: null,       // 筛选后的下标数组
+    busy: false,
+  };
+
+  function toast(msg, ms) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('on'), ms || 2200);
+  }
+
+  function fmt(n) {
+    if (n >= 100000) return (n / 10000).toFixed(1) + ' 万';
+    return Math.round(n).toLocaleString('en-US');
+  }
+  function coinsStr(n) {
+    const v = Math.round(n);
+    return v.toLocaleString('en-US');
+  }
+  /* 钱包金额照 Steam 惯例：千分位 + 两位小数（90.00）。
+   * 只给钱包用；coinsStr 还兼着「已收 N 张」的整数场景，不能合并。
+   * 【命名】不能叫 moneyStr —— 本文件后半段已有 moneyStr(fen)，那是「分→¥元」的卡价
+   *   格式化，函数声明提升会把它盖掉，钱包就会把 90 币渲染成 ¥0.90（实测踩过）。 */
+  function walletStr(n) {
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  /* ---------- 存档 codec（Chromium 原生 gzip） ---------- */
+  function browserCodec() {
+    if (typeof CompressionStream !== 'function' || typeof DecompressionStream !== 'function') return null;
+    const conv = (stream) => new Response(stream).arrayBuffer().then((a) => new Uint8Array(a));
+    return {
+      gzip: (u8) => conv(new Blob([u8]).stream().pipeThrough(new CompressionStream('gzip'))),
+      gunzip: (u8) => conv(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))),
+    };
+  }
+
+  /* ---------- 导航行（图鉴 / 钱包 / 鉴赏家等级） ---------- */
+  /* 按「上屏字符串」比较而不是按数值阈值：两位小数下只要分位变了就必然重画，
+   * 分位没变就一次 DOM 都不写（0.047 币/秒时约 5Hz，不是每帧）。 */
+  let lastCoinsStr = '';
+  function renderTop() {
+    const c = ECO.state().coins;
+    const cs = walletStr(c);
+    if (cs !== lastCoinsStr) {
+      $('coins').textContent = cs;
+      lastCoinsStr = cs;
+    }
+    $('cps').textContent = '+' + ECO.coinsPerSec().toFixed(3) + ' 币/秒';
+    const owned = ECO.ownedCount(), N = P.count();
+    const pct = owned / N * 100;
+    $('ownedPct').textContent = (pct < 0.1 ? pct.toFixed(3) : pct.toFixed(1)) + '%';
+    $('ownedCnt').textContent = '已收 ' + coinsStr(owned) + ' 款';
+    const lv = ECO.levelInfo();
+    $('lvNow').textContent = 'Lv ' + lv.lv;
+    $('lvNow').style.color = lv.color;
+    $('lvFill').style.width = (lv.inLv * 100).toFixed(1) + '%';
+  }
+
+  /* ---------- 拖拽滚动：界面里每个能滚的地方，鼠标按住就能拖 ----------
+   * 为什么只管鼠标/笔（pointerType !== 'touch'）：触摸的原生滚动带惯性、回弹与
+   *   滚动链，自己接管只会更差；桌面浏览器里鼠标本来就没有「滑动」这回事，
+   *   隐藏滚动条后（scrollbar-width:none）就彻底没法滚了 —— 这才是要补的缺口。
+   * 四个必须处理的坑：
+   *   1) pointerdown 不能立刻 setPointerCapture：捕获后事件目标变成容器，
+   *      卡片的 click 就再也点不中。→ 超过 5px 阈值才 capture。
+   *   2) scroll-snap 会让 scrollLeft 赋值被不断吸回对齐点，拖动变「一格一格跳」。
+   *      → 拖动期间临时 scrollSnapType:none，松手恢复（顺带得到松手自动对齐）。
+   *   3) 竖排容器（.content）里套了横排容器（#packs / #filters），冒泡会双滚。
+   *      → pointerdown 时用 closest('[data-dragx]') 把内层横排容器让出去。
+   *   4) 横向容器上竖向滚轮事件完全没反应。→ 有横向溢出时把 deltaY 折算给 scrollLeft。
+   */
+  const DRAG_TH = 5;
+  function bindDragScroll(el, axis) {
+    if (!el || el.__dragScroll) return;
+    el.__dragScroll = true;
+    const horiz = axis === 'x';
+    el.dataset[horiz ? 'dragx' : 'dragy'] = '1';
+    let pid = null, sx = 0, sy = 0, ox = 0, oy = 0, moved = false, snapPrev = '';
+
+    const canH = () => el.scrollWidth - el.clientWidth > 2;
+    const canV = () => el.scrollHeight - el.clientHeight > 2;
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      // 手势属于更内层的横排容器时，自己不接管
+      const inner = e.target.closest && e.target.closest('[data-dragx]');
+      if (inner && inner !== el) return;
+      pid = e.pointerId;
+      sx = e.clientX; sy = e.clientY;
+      ox = el.scrollLeft; oy = el.scrollTop;
+      moved = false;
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (pid === null || e.pointerId !== pid) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved) {
+        if (Math.abs(dx) < DRAG_TH && Math.abs(dy) < DRAG_TH) return;
+        const ok = horiz ? canH() : (canV() || canH());
+        if (!ok) { pid = null; return; }        // 没得滚就别抢点击
+        moved = true;
+        try { el.setPointerCapture(pid); } catch (_) { /* 老浏览器忽略 */ }
+        snapPrev = el.style.scrollSnapType;
+        el.style.scrollSnapType = 'none';
+        document.body.classList.add('dragging');
+      }
+      if (horiz) {
+        el.scrollLeft = ox - dx;
+      } else {
+        el.scrollTop = oy - dy;
+        if (canH()) el.scrollLeft = ox - dx;
+      }
+    });
+
+    function end(e) {
+      if (pid === null || (e && e.pointerId !== pid)) return;
+      const wasMoved = moved;
+      pid = null; moved = false;
+      el.style.scrollSnapType = snapPrev;
+      document.body.classList.remove('dragging');
+      if (wasMoved) el.__dragAt = Date.now();
+    }
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+
+    /* 拖完那一下浏览器仍会补发 click（卡片会被误选），捕获阶段吃掉它 */
+    el.addEventListener('click', (e) => {
+      if (el.__dragAt && Date.now() - el.__dragAt < 300) {
+        el.__dragAt = 0;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+
+    if (horiz) {
+      el.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;   // 触控板横向手势交给原生
+        if (!canH()) return;
+        e.preventDefault();
+        const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
+        el.scrollLeft += e.deltaY * k;
+      }, { passive: false });
+    }
+  }
+
+  function enableDragScroll() {
+    bindDragScroll($('packs'), 'x');
+    bindDragScroll($('filters'), 'x');
+    bindDragScroll(content, 'y');                 // 主内容区（内含 #packs，已互相让开）
+    bindDragScroll($('rvgrid'), 'y');             // 图鉴筛选弹层
+    bindDragScroll($('rpGroups'), 'y');           // 战报分组
+    bindDragScroll($('dwrap'), 'y');              // 详情页
+    bindDragScroll(document.querySelector('#dpick .dpk'), 'y');  // 替换卡弹层
+  }
+
+  /* ---------- 折扣与活动（卡包横滑） ---------- */
+  const PACK_HUE = { standard: 205, bulk: 198, cjk: 22, r: 268, sr: 45, rare: 330 };
+  const PACK_LABEL = {
+    standard: '', bulk: '', cjk: '中文名', r: 'R+', sr: 'SR+', rare: 'SSR+',
+  };
+  /* 类型包：副标题显示分组；色相按分组给，8 组横滑时一眼能分辨。 */
+  const TYPE_HUE = {
+    '建设经营': 120, '策略': 200, '动作': 350, '角色扮演': 272,
+    '卡牌解谜叙事': 40, '题材世界': 300, '驾驶体育音乐': 178, '社交介质': 18,
+  };
+  {
+    const t = window.__TYPE_PACKS__;
+    if (t && t.meta) for (const m of t.meta) {
+      PACK_LABEL[m.id] = m.group;
+      PACK_HUE[m.id] = TYPE_HUE[m.group] === undefined ? 205 : TYPE_HUE[m.group];
+    }
+  }
+
+  /* 包价统一走 PK.priceOf（议价天赋）；退款率由 refundOf 管，UI 只显示实付价。
+   * 原来的 p.price 直接读必须全部换掉，否则买了议价后 UI 仍显示原价。 */
+  const packPrice = (p) => PK.priceOf(p);
+  function priceStr(p) {
+    const v = packPrice(p);
+    return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  }
+  function unitStr(p) { return (Math.round(packPrice(p) / p.cards * 100) / 100).toString(); }
+  /* 一句话说明「这个包只出什么」。
+   * 类型包必须写出来：它单价 12 币是标准包（6 币）的两倍，如果卡片上只看到贵一倍，
+   * 玩家会以为是坑；贵的那部分买的就是「只出这一类」。 */
+  function packNote(p) {
+    return p.type === 'tag' ? '仅含' + p.name + '类游戏' : (PACK_LABEL[p.id] || '全池');
+  }
+  function cntStr(n) { return n >= 10000 ? (n / 10000).toFixed(1) + '万' : n.toLocaleString('en-US'); }
+
+  /* autoPack 下拉的构建版本（ownedCount）。类型包会随收藏解锁，列表要跟着重建，见 renderSet。 */
+  let autoPackVer = -1;
+
+  /* 卡池大小缓存：candidates() 首次要为 20 万条建一次筛后数组，
+   * 不能放进每帧渲染路径；同一种包的池固定，缓存一次就够。 */
+  const poolSizeCache = {};
+  function poolSizeOf(p) {
+    if (poolSizeCache[p.id] === undefined) {
+      /* candidates() 返回的是 {byR, counts, ...} 而不是数组，张数要按档累加 */
+      poolSizeCache[p.id] = PK.candidates(p).counts.reduce((a, b) => a + b, 0);
+    }
+    return poolSizeCache[p.id];
+  }
+
+  /* 商店横排的重建键：开放集合 + 价格 + 当前选中。
+   * openOnce 每开一包都会调 renderPacks（否则新解锁的类型包要等下次 renderAll 才出现），
+   * 但绝大多数时候没有新包解锁，重建 40+ 张卡（每张都是一次 96×132 canvas 绘制）纯属浪费，
+   * 所以先比键，键没变就只更新分页器。 */
+  let packsKey = '';
+
+  function renderPacks() {
+    const box = $('packs');
+    const owned = ECO.ownedCount();
+    /* 只列「现在就能买」的包：没到解锁门槛的直接不出现 —— 灰着一张卡挂在商店里，
+     * 玩家会以为「攒够币就能买」，实际是先要收够卡数，语义是两码事。
+     * 名人包（legend）是里程碑免费发的，本来就不在商店列表。
+     * 「币不够」不在此列：买不起的包照常显示，只让 CTA 变暗。 */
+    const list = PK.packsFor(owned).filter((p) => p.unlocked && p.id !== 'legend');
+    /* 存档里可能停在一个此刻不可见的包（老版本选过、口径变了），回落到标准包 */
+    if (!list.some((p) => p.id === st.packId)) st.packId = 'standard';
+    const key = st.packId + '|' + list.map((p) => p.id + ':' + packPrice(p)).join(',');
+    if (key === packsKey) { updatePager(); return; }
+    packsKey = key;
+    box.innerHTML = '';
+    for (const p of list) {
+      const el = document.createElement('div');
+      el.className = 'hcard' + (p.id === st.packId ? ' on' : '');
+      const lab = PACK_LABEL[p.id] || '';
+      /* 类型包：副标题写「仅含 X 类游戏」，价格挪到第三行「60 币 · 12 币/张」。
+       * 非类型包保持原样（价格在副标题、单价在第三行）。 */
+      const isTag = p.type === 'tag';
+      el.innerHTML =
+        '<div class="art"><canvas></canvas><span class="cnt">×' + p.cards + '</span></div>' +
+        '<div class="meta">' +
+        '<div class="nm">' + p.name + '</div>' +
+        '<div class="sub">' + (isTag ? packNote(p) : priceStr(p) + ' 币' + (lab ? ' · ' + lab : '')) + '</div>' +
+        '<div class="unit">' + (isTag ? priceStr(p) + ' 币 · ' : '') + unitStr(p) + ' 币/张</div>' +
+        '</div>';
+      el.addEventListener('click', () => {
+        st.packId = p.id;
+        renderPacks(); renderHero();
+      });
+      box.appendChild(el);
+
+      const cv = el.querySelector('canvas');
+      paintPackBag(cv, p.id, 96, 132);
+    }
+    updatePager();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function starPath(ctx, cx, cy, R, r, n) {
+    ctx.beginPath();
+    for (let k = 0; k < n * 2; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / n;
+      const rr = k % 2 ? r : R;
+      const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+      if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  /* 卡包袋：竖式软包装（金属箔 + 锯齿封口 + 中央徽记）。
+   * 尺寸全部按 W/H 比例算，所以小卡（96×132）与精选位大包（86×124）共用一套代码，
+   * 换尺寸只改调用方两个数字。袋上**不写任何文字**：包名交给 DOM，
+   * 免得 canvas 中文字体在弱机型上糊成一团（与光盘贴图同一条原则）。 */
+  function paintPackBag(cv, id, W, H, hueOverride) {
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * DPR; cv.height = H * DPR;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const hue = hueOverride === undefined ? (PACK_HUE[id] === undefined ? 205 : PACK_HUE[id]) : hueOverride;
+    const rad = Math.max(3, W * 0.085);
+    const seal = H * 0.085;
+    const foot = H * 0.075;
+    const bag = () => roundRect(ctx, 0.5, 0.5, W - 1, H - 1, rad);
+
+    ctx.save();
+    bag(); ctx.clip();
+
+    /* 1. 箔底：左亮右暗、上亮下暗 */
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, 'hsl(' + hue + ',64%,60%)');
+    g.addColorStop(0.40, 'hsl(' + hue + ',56%,38%)');
+    g.addColorStop(1, 'hsl(' + ((hue + 18) % 360) + ',54%,21%)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    /* 2. 竖向压痕（箔纸颗粒感），只提亮一点点 */
+    ctx.globalAlpha = 0.045;
+    ctx.fillStyle = '#fff';
+    for (let x = W * 0.08; x < W; x += W * 0.13) ctx.fillRect(x, 0, Math.max(1, W * 0.008), H);
+    ctx.globalAlpha = 1;
+
+    /* 3. 两条斜向高光：主光左上、副光右下 */
+    const sheen = (ang, band, alpha) => {
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.rotate(ang);
+      const hg = ctx.createLinearGradient(0, -band, 0, band);
+      hg.addColorStop(0, 'rgba(255,255,255,0)');
+      hg.addColorStop(0.45, 'rgba(255,255,255,' + alpha + ')');
+      hg.addColorStop(0.55, 'rgba(255,255,255,' + alpha + ')');
+      hg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(-W, -band, W * 2, band * 2);
+      ctx.restore();
+    };
+    sheen(-0.62, H * 0.19, 0.30);
+    sheen(0.60, H * 0.10, 0.11);
+
+    /* 4. 顶部封口：深色条 + 下沿锯齿（撕开口的形状） */
+    const dk = 'hsl(' + hue + ',44%,10%)';
+    ctx.fillStyle = dk;
+    ctx.fillRect(0, 0, W, seal);
+    const teeth = Math.max(5, Math.round(W / 14));
+    const th = Math.max(2, H * 0.018);
+    ctx.beginPath();
+    ctx.moveTo(0, seal);
+    for (let k = 0; k < teeth; k++) {
+      const x0 = (k / teeth) * W, x1 = ((k + 1) / teeth) * W;
+      ctx.lineTo((x0 + x1) / 2, seal + th);
+      ctx.lineTo(x1, seal);
+    }
+    ctx.closePath(); ctx.fillStyle = dk; ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.15)';
+    ctx.fillRect(0, 0, W, Math.max(1, H * 0.005));
+
+    /* 5. 底部压暗，让下方 meta 区过渡自然 */
+    const fg = ctx.createLinearGradient(0, H - foot, 0, H);
+    fg.addColorStop(0, 'rgba(0,0,0,0)');
+    fg.addColorStop(1, 'rgba(0,0,0,.30)');
+    ctx.fillStyle = fg; ctx.fillRect(0, H - foot, W, foot);
+
+    /* 6. 中央徽记：按包类型给不同图形，不靠文字区分 */
+    const cx = W / 2, cy = H * 0.47, R = W * 0.27;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(8,12,18,.36)'; ctx.fill();
+    ctx.lineWidth = Math.max(1, W * 0.012);
+    ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.stroke();
+
+    const WH = 'rgba(255,255,255,.92)';
+    if (id === 'cjk') {
+      const s2 = R * 0.9;
+      ctx.fillStyle = '#cf3b3b';
+      roundRect(ctx, cx - s2 / 2, cy - s2 / 2, s2, s2, s2 * 0.14); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 ' + (s2 * 0.6).toFixed(1) + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('中', cx, cy + s2 * 0.03);
+    } else if (id === 'bulk') {
+      for (let k = -1; k <= 1; k++) {
+        ctx.beginPath();
+        ctx.arc(cx + k * R * 0.44, cy + k * R * 0.20, R * 0.38, 0, Math.PI * 2);
+        ctx.fillStyle = k === 0 ? WH : 'rgba(255,255,255,.38)';
+        ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.13, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(8,12,18,.8)'; ctx.fill();
+    } else if (id === 'rare') {
+      const d = R * 0.76;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - d);
+      ctx.lineTo(cx + d * 0.66, cy - d * 0.26);
+      ctx.lineTo(cx, cy + d);
+      ctx.lineTo(cx - d * 0.66, cy - d * 0.26);
+      ctx.closePath();
+      ctx.fillStyle = WH; ctx.fill();
+      ctx.lineWidth = Math.max(1, R * 0.05);
+      ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - d * 0.66, cy - d * 0.26);
+      ctx.lineTo(cx + d * 0.66, cy - d * 0.26);
+      ctx.stroke();
+    } else if (id === 'r' || id === 'sr') {
+      starPath(ctx, cx, cy, R * 0.74, R * 0.31, 5);
+      ctx.fillStyle = WH; ctx.fill();
+      if (id === 'sr') {
+        ctx.lineWidth = Math.max(1, R * 0.09);
+        ctx.strokeStyle = 'rgba(255,255,255,.6)';
+        for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          const a0 = k * (Math.PI * 2 / 3) + 0.30;
+          ctx.arc(cx, cy, R * 0.95, a0, a0 + 0.55);
+          ctx.stroke();
+        }
+      }
+    } else {
+      /* standard：单张光盘 */
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.64, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1.5, R * 0.17);
+      ctx.strokeStyle = WH; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.19, 0, Math.PI * 2);
+      ctx.fillStyle = WH; ctx.fill();
+    }
+
+    ctx.restore();
+
+    /* 7. 外描边 */
+    bag();
+    ctx.lineWidth = Math.max(1, W * 0.009);
+    ctx.strokeStyle = 'rgba(255,255,255,.2)';
+    ctx.stroke();
+  }
+  /* 解捆动画要画同一个包（只是统一染成紫色），复用这一份绘制，别再写第二套包图 */
+  (window.SC.ui = window.SC.ui || {}).paintPackBag = paintPackBag;
+
+  function updatePager() {
+    const box = $('packs');
+    requestAnimationFrame(() => {
+      const max = box.scrollWidth - box.clientWidth;
+      const p = max > 0 ? box.scrollLeft / max : 0;
+      const track = box.parentNode.querySelector('.pager .track b');
+      if (track) { track.style.left = (p * 66) + '%'; }
+    });
+  }
+
+  /* ---------- 精选和推荐（大卡包） ---------- */
+  function curPack() { return PK.PACKS[st.packId] || PK.PACKS.standard; }
+
+  function renderHero() {
+    const p = curPack();
+    $('heroName').textContent = p.name;
+    $('heroSub').textContent = priceStr(p) + ' 币 · ' + p.cards + ' 张 · 每张新卡 ' + unitStr(p) + ' 币';
+    $('heroNote').textContent = packNote(p) + ' · ' + cntStr(poolSizeOf(p)) + '款';
+    const afford = ECO.state().coins >= packPrice(p);
+    /* 按钮永远是「开启一包」，币不够只变暗 + 点击报差多少。
+     * 原来币不够会把按钮改成倒计时，主操作按钮变成时钟，玩家既点不了也看不出会发生什么。 */
+    $('cta').className = 'hero-cta' + (afford ? '' : ' spent');
+    $('cta').textContent = '开启一包';
+    paintPackBag($('heroBag'), p.id, 96, 138);
+  }
+
+  function renderRecent() {
+    const box = $('recent');
+    const list = ECO.recentList();
+    box.innerHTML = '';
+    if (!list.length) {
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><b>还没有卡</b>点上方「开启一包」抽第一张</div>';
+      return;
+    }
+    const tail = list.slice(-6).reverse();
+    for (const i of tail) box.appendChild(makeGCard(i));
+    queueRefreshCovers();
+  }
+
+  /* ---------- 封面可见性调度（图鉴 / 最近获得） ----------
+   * 图鉴只渲染视口那几行（见下方「窗口化」），一格挂一张解码位图就够；
+   * 但仍只给「视口 ±300px」那十几格取图，滚出去就撤掉 src
+   * （canvas 大光盘一直垫在底下，撤图后自然回到原样）。
+   * 判定不用 IntersectionObserver：实测本机 headless 里运行时新建的 IO 回调不刷新、
+   * 结果不可断言；而图鉴窗口里节点本来就少，直接量 rect 更准也更便宜。 */
+  const ART_H = 100;          // 图区高度（makeGCard 的 canvas 就是按这个画的）
+  const GAP = 8;              // .virt-items 的 grid gap
+  const COVER_PAD = 300;
+  const liveCovers = new Set();
+  let coverRaf = 0;
+  let coverTimer = 0;
+
+  function dropCover(el) {
+    const img = el.querySelector('.cov');
+    el.classList.remove('hasCover');
+    if (img) img.removeAttribute('src');
+  }
+
+  function markCover(el, seen) {
+    const img = el.querySelector('.cov');
+    if (!img) return;
+    if (!el.classList.contains('hasCover') && !img.getAttribute('src')) {
+      requestCover(img, +el.dataset.i, (ok) => { if (ok && el.isConnected) el.classList.add('hasCover'); });
+    }
+    liveCovers.add(el);
+    seen.add(el);
+  }
+
+  function refreshGridCovers() {
+    const seen = new Set();
+    const ct = content.getBoundingClientRect();
+    const items = $('virtInner').querySelector('.virt-items');
+    /* 图鉴：窗口里只有十几格，逐格量 rect 比按行索引算更稳——行高真的变了也不会错位 */
+    if (items && items.children.length) {
+      for (const el of items.children) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.bottom > ct.top - COVER_PAD && r.top < ct.bottom + COVER_PAD) markCover(el, seen);
+      }
+    }
+    /* 最近获得：只有 6 张，直接量 */
+    const recent = $('recent');
+    for (const el of recent.children) {
+      if (!el.offsetParent) continue;          // 换到别的 tab 时 .page 是 display:none，别给它取图
+      const r = el.getBoundingClientRect();
+      if (r.bottom > ct.top - COVER_PAD && r.top < ct.bottom + COVER_PAD) markCover(el, seen);
+    }
+    for (const el of liveCovers) {
+      if (seen.has(el) && el.isConnected) continue;
+      dropCover(el);
+      liveCovers.delete(el);
+    }
+  }
+
+  function flushCovers() {
+    if (coverRaf) { cancelAnimationFrame(coverRaf); coverRaf = 0; }
+    if (coverTimer) { clearTimeout(coverTimer); coverTimer = 0; }
+    refreshGridCovers();
+  }
+
+  function queueRefreshCovers() {
+    if (coverRaf || coverTimer) return;
+    coverRaf = requestAnimationFrame(flushCovers);
+    coverTimer = setTimeout(flushCovers, 150);   // 同 queueWindow：rAF 不回调时的兜底
+  }
+
+  function makeGCard(i, opts) {
+    const rar = P.rarityAt(i);
+    const el = document.createElement('div');
+    el.className = 'gcard';
+    el.dataset.i = i;
+    if (opts && opts.owned === false) el.style.opacity = '.34';
+    const art = document.createElement('div');
+    art.className = 'art';
+    const cv = document.createElement('canvas');
+    /* 同步先把图区高度写死：paintArt 在 rAF 里才跑，若不预置，卡片一挂上 DOM
+     * 量到的是 canvas 默认 150px，窗口行高就会算错（窗口化按行高定位，差 1px 就错行）。 */
+    cv.style.height = ART_H + 'px';
+    art.appendChild(cv);
+    const cov = document.createElement('img');
+    cov.className = 'cov';
+    cov.alt = '';
+    cov.decoding = 'async';
+    art.appendChild(cov);
+    el.appendChild(art);
+    const badge = document.createElement('span');
+    badge.className = 'star s-' + CLS[rar];
+    badge.textContent = RNAME[rar];
+    el.appendChild(badge);
+    if (st.sort === 'new') {
+      const y = P.yearAt(i);
+      if (y) {
+        const yt = document.createElement('span');
+        yt.className = 'yr';
+        yt.textContent = y;
+        el.appendChild(yt);
+      }
+    }
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const nm = document.createElement('span');
+    nm.className = 'rv';
+    const n = DISC.nameOf(i);
+    nm.textContent = n;
+    bar.appendChild(nm);
+    const sz = document.createElement('span');
+    sz.className = 'sz s-' + CLS[rar];
+    const pr = P.priceAt(i);
+    sz.textContent = pr > 0 ? '¥' + (pr / 100).toFixed(0) : '免费';
+    bar.appendChild(sz);
+    el.appendChild(bar);
+    el.addEventListener('click', () => openDetail(i));
+    requestAnimationFrame(() => {
+      const w = art.clientWidth || 179;
+      DISC.paintArt(cv, i, w, 100, 34, true, w / 2, 50);
+    });
+    return el;
+  }
+
+  /* ---------- 开包动作 ---------- */
+  /* 一次点击 = 一个包。批量只能来自离线结算（settleOfflineAuto），
+     所以这里不接 times 参数，避免又长出一条「一次开几十张」的旁路。 */
+  function openOnce() {
+    if (st.busy) return;
+    const p = curPack();
+    if (ECO.state().coins < packPrice(p)) {
+      const need = Math.ceil(packPrice(p) - ECO.state().coins);
+      const mins = Math.ceil(need / Math.max(ECO.coinsPerSec(), 1e-9) / 60);
+      toast('还差 ' + need + ' 币，约 ' + (mins < 1 ? '不到 1' : mins) + ' 分钟后够');
+      return;
+    }
+    const r = ECO.openBatch(p, 1);
+    if (r.exhausted) { toast('这个包已经抽干了，换一个包'); return; }
+    /* renderPacks 不能漏：类型包是按「已收该类 10 款」动态开放的，
+     * 只刷 top/recent/hero 的话，新解锁的包要等下一次 renderAll（读档/离线结算）才出现。 */
+    renderTop(); renderRecent(); renderHero(); renderPacks();
+    /* openBatch 已经把币、收藏、重复返还全部落库；这里只是回放，动画不碰事务。
+       手动开包走解捆演出，离线战报仍旧走 #reveal，两条路径互不干扰。 */
+    if (window.SC.unbind && window.SC.unbind.play) {
+      SC.unbind.play(p, r);
+    } else {
+      showResult(p, r);          // unbind.js 未加载时的兜底
+    }
+    invalidateCollect();
+    if (r.newCount === 0) {
+      toast('全是重复卡，返还 ' + Math.round(r.refunded) + ' 币', 1600);
+    }
+  }
+
+  /* 大卡：单张包（稀有 / 名人）沿用原来的主视觉 */
+  function paintBigCard(i) {
+    const rar = P.rarityAt(i);
+    const art = $('rvart');
+    art.innerHTML = '';
+    const cv = document.createElement('canvas');
+    art.appendChild(cv);
+    const star = $('rvstar');
+    star.className = 'rvstar ' + CLS[rar];
+    star.textContent = RNAME[rar];
+    $('rvname').textContent = DISC.nameOf(i);
+    const pr = P.priceAt(i);
+    const bits = [];
+    if (pr > 0) bits.push('¥' + (pr / 100).toFixed(0));
+    if (P.isToll(i)) bits.push('天价升档');
+    if (P.yearAt(i)) bits.push(P.yearAt(i) + ' 年');
+    $('rvsub').textContent = bits.join(' · ');
+    DISC.paintSoloDisc(cv, i, 132, true);
+    /* 单张大卡也复用同一个详情浮层，与其它卡位行为一致 */
+    art.dataset.card = i;
+    art.style.cursor = 'pointer';
+    art.onclick = () => openDetail(i);
+  }
+
+  /* 网格里的一张：小光盘 + 名字 + 档位/价格 + 新/重复角标；点开进详情。
+   * fresh 传 null = 不画角标（离线战报里全是新卡，满屏「新」字反而吵）。
+   * R 是光盘半径 —— paintSoloDisc 会按 R*2+8 定画布，所以战报那种密排的格子要传小一点。 */
+  function makeResultCard(i, fresh, R) {
+    const rar = P.rarityAt(i);
+    const el = document.createElement('div');
+    el.className = 'rvc';
+
+    const cv = document.createElement('canvas');
+    el.appendChild(cv);
+
+    if (fresh !== null) {
+      const bd = document.createElement('div');
+      bd.className = 'badge ' + (fresh ? 'new' : 'dup');
+      bd.textContent = fresh ? '新' : '重复';
+      el.appendChild(bd);
+    }
+
+    const nm = document.createElement('div');
+    nm.className = 'n';
+    nm.textContent = DISC.nameOf(i);
+    el.appendChild(nm);
+
+    const q = document.createElement('div');
+    q.className = 'q ' + CLS[rar];
+    const pr = P.priceAt(i);
+    q.textContent = RNAME[rar] + (pr > 0 ? ' ¥' + (pr / 100).toFixed(0) : '');
+    el.appendChild(q);
+
+    el.addEventListener('click', () => openDetail(i));
+    DISC.paintSoloDisc(cv, i, R || 30, false);
+    return el;
+  }
+
+  /* 开包结果页：一包几张就显示几张。
+   * 以前只把 `r.sample` 里最稀有的那张放大 —— sample 只存「新卡」且上限 24，
+   * 所以开 5 张只看到 1 张（用户 2026-12-08 报的）。
+   * 现在按 r.draws 铺网格：含重复卡、保持抽出的原始顺序，第一包第 5 张的彩蛋也能看见。 */
+  function showResult(p, r) {
+    const list = r.draws || [];
+    if (!list.length) return;
+    const grid = $('rvgrid');
+    const art = $('rvart');
+    const single = list.length === 1;
+
+    $('rvhead').textContent = p.name + ' · ' + list.length + ' 张' +
+      (r.newCount ? ' · 新 ' + r.newCount : '') +
+      (r.dupCount ? ' · 重复 ' + r.dupCount : '');
+
+    $('rvstar').style.display = single ? '' : 'none';
+    $('rvname').style.display = single ? '' : 'none';
+    $('rvsub').style.display = single ? '' : 'none';
+
+    if (single) {
+      grid.classList.remove('show');
+      grid.innerHTML = '';
+      art.style.display = '';
+      paintBigCard(list[0]);
+    } else {
+      art.style.display = 'none';
+      art.innerHTML = '';
+      grid.innerHTML = '';
+      grid.classList.add('show');
+      for (let j = 0; j < list.length; j++) {
+        grid.appendChild(makeResultCard(list[j], !!(r.drawNew && r.drawNew[j])));
+      }
+      grid.scrollTop = 0;
+    }
+
+    $('reveal').classList.add('show');
+  }
+
+  $('rvclose').addEventListener('click', () => $('reveal').classList.remove('show'));
+  $('reveal').addEventListener('click', (e) => { if (e.target.id === 'reveal') $('reveal').classList.remove('show'); });
+
+  /* ---------- 离线战报 ----------
+   * 自动开包是引擎里的批量循环（一次可能开几千包），过程里没有单包事件可挂动画，
+   * 所以只能在整段结算结束后一次性汇报。结构：
+   *   总额（币 / 包 / 新款）→ 六档分组（>20 款默认折叠，展开时才画）→ 收下
+   */
+  const REPORT_FOLD_AT = 20;
+
+  /* 战报里的包数 / 重复数动辄几百万、上千万，千分位长得没法读 —— 过万折成「万」。
+   * 币不动：那是玩家真正关心的收益，宁可长一点也要精确到个位。 */
+  function bigNum(n) {
+    if (n < 10000) return fmt(n);
+    const w = n / 10000;
+    if (w >= 100) return fmt(Math.round(w)) + ' 万';
+    return w.toFixed(1).replace(/\.0$/, '') + ' 万';
+  }
+
+  function showReport(s) {
+    const p = PK.PACKS[s.packId];
+    const meta = ['离线 ' + (s.capped / 3600).toFixed(1) + ' 小时'];
+    if (s.giftLevels) meta.push('鉴赏家升级 ×' + s.giftLevels + ' · 礼盒 ' + (s.giftPacks || 0) + ' 包');
+    if (p) meta.push('自动使用 ' + p.name);
+    if (s.packFallback) meta.push('原包已抽干 · 回落标准包');
+    if (s.overflow > 0) meta.push('超出封顶 ' + (s.overflow / 3600).toFixed(1) + ' 小时');
+    $('rpMeta').textContent = meta.join(' · ');
+
+    const cells = [
+      ['+' + fmt(Math.round(s.gain)), '币'],
+      [bigNum(s.packs), '包'],
+      [bigNum(s.newCount), '新款'],
+    ];
+    let html = '';
+    for (const c of cells) html += '<span><b>' + c[0] + '</b>' + c[1] + '</span>';
+    if (s.dupCount) {
+      const rebateLv = ECO.state().talents.rebate || 0;
+      html += '<s>重复 ' + bigNum(s.dupCount) + '张 · 返还 ' + Math.round(50 + 2 * rebateLv) + '%</s>';
+    }
+    $('rpStats').innerHTML = html;
+
+    const box = $('rpGroups');
+    box.innerHTML = '';
+    let groups = 0;
+    for (let r = 5; r >= 0; r--) {
+      const cnt = s.byRarityNew[r] || 0;
+      if (!cnt) continue;
+      groups++;
+      const list = (s.newByR && s.newByR[r]) || [];
+      const open = cnt <= REPORT_FOLD_AT;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'rpg' + (open ? ' open' : '');
+
+      const head = document.createElement('button');
+      head.className = 'rph';
+      head.innerHTML = '<span class="q ' + CLS[r] + '">' + RNAME[r] + '</span>' +
+        '<span class="c">' + fmt(cnt) + ' 款</span>' +
+        '<span class="a">' + (open ? '收起' : '展开') + '<i>▸</i></span>';
+      wrap.appendChild(head);
+
+      const body = document.createElement('div');
+      body.className = 'rpb';
+      const grid = document.createElement('div');
+      grid.className = 'rpgrid';
+      body.appendChild(grid);
+      wrap.appendChild(body);
+
+      /* 懒渲染：折叠的组一张 canvas 都不建，点开才画。
+       * 末期一晚上能开几千款新卡，六组全预渲染会卡在光盘绘制上。 */
+      let filled = false;
+      const fill = () => {
+        if (filled) return;
+        filled = true;
+        for (const i of list) grid.appendChild(makeResultCard(i, null, 22));
+        if (list.length < cnt) {
+          const tail = document.createElement('div');
+          tail.className = 'rptail';
+          tail.textContent = '另有 ' + fmt(cnt - list.length) + ' 款未列出，去图鉴查看';
+          grid.appendChild(tail);
+        }
+      };
+      if (open) fill();
+
+      head.addEventListener('click', () => {
+        const nowOpen = !wrap.classList.contains('open');
+        wrap.classList.toggle('open', nowOpen);
+        head.querySelector('.a').firstChild.nodeValue = nowOpen ? '收起' : '展开';
+        if (nowOpen) fill();
+      });
+
+      box.appendChild(wrap);
+    }
+
+    if (!groups) {
+      const d = document.createElement('div');
+      d.className = 'rpnone';
+      d.textContent = '这一段时间没有开出新款。';
+      box.appendChild(d);
+    }
+
+    $('report').classList.add('show');
+    box.scrollTop = 0;
+  }
+
+  $('rpclose').addEventListener('click', () => $('report').classList.remove('show'));
+
+  $('cta').addEventListener('click', openOnce);
+  $('hero').addEventListener('click', (e) => { if (e.target.id === 'cta') return; openOnce(); });
+  $('packs').addEventListener('scroll', updatePager, { passive: true });
+  $('recentAll').addEventListener('click', () => switchTab('col'));
+
+  /* ---------- 图鉴 ---------- */
+  const FILTERS = [
+    { k: 'all', t: '全部' }, { k: 'unowned', t: '未收集' }, { k: 'owned', t: '已收集' },
+  ];
+
+  /* 【排序】默认「上架顺序」= 卡池下标升序（appid 升序），和加固前逐字节一致。
+   * 排序做在 buildList（列表构建层）而不是渲染层：colList 是图鉴唯一顺序来源，
+   *   窗口化渲染（第 r 行 → colList[r*2 + c]）严格按这个顺序取下标；
+   *   若在渲染层另排一次，滚到深处就会跳序。 */
+  const SORTS = [
+    { k: 'index', t: '上架顺序' },
+    { k: 'price', t: '价格高→低' },
+    { k: 'new', t: '最新上架' },
+    { k: 'rarity', t: '稀有度优先' },
+  ];
+  const SORT_KEY = 'sc.ui.sort';   // 独立于存档：换排序不该让存档变脏
+
+  function loadSortPref() {
+    try {
+      const v = localStorage.getItem(SORT_KEY);
+      if (v && SORTS.some((s) => s.k === v)) st.sort = v;
+    } catch (e) { /* 隐私模式无 localStorage，保持默认 */ }
+  }
+
+  function renderSort() {
+    const sel = $('sortSel');
+    if (!sel) return;
+    sel.innerHTML = '';
+    for (const s of SORTS) {
+      const o = document.createElement('option');
+      o.value = s.k;
+      o.textContent = s.t;
+      sel.appendChild(o);
+    }
+    sel.value = st.sort;
+    /* 用 onchange 而不是 addEventListener：renderSort 若被再次调用也不会叠加监听 */
+    sel.onchange = () => {
+      st.sort = sel.value;
+      try { localStorage.setItem(SORT_KEY, st.sort); } catch (e) { /* 忽略 */ }
+      invalidateCollect();
+    };
+  }
+
+  function renderFilters() {
+    const box = $('filters');
+    box.innerHTML = '';
+    for (const f of FILTERS) {
+      const b = document.createElement('button');
+      b.className = 'chip' + (st.mode === f.k ? ' on' : '');
+      b.textContent = f.t;
+      b.addEventListener('click', () => { st.mode = f.k; renderFilters(); invalidateCollect(); });
+      box.appendChild(b);
+    }
+  }
+
+  function renderRarBar() {
+    const box = $('rarbar');
+    box.innerHTML = '';
+    const rb = ECO.rarityBreakdown();
+    const total = P.rarityCount();
+    for (let t = 0; t < 6; t++) {
+      const d = document.createElement('div');
+      d.className = 'rar' + (st.rar === t ? ' on' : '');
+      d.innerHTML = '<b>' + RNAME[t] + '</b><s>' + fmt(rb[RNAME[t]] || 0) + '/' + fmt(total[t]) + '</s>';
+      d.addEventListener('click', () => { st.rar = st.rar === t ? -1 : t; renderRarBar(); invalidateCollect(); });
+      box.appendChild(d);
+    }
+  }
+
+  const SEARCH_CAP = 200;
+
+  /* 【排序为什么在收集齐全之后】以前搜索命中到 200 条就 break。若那时再排序，
+   * 「价格高→低」只在这 200 个「按 appid 排的前 200 个命中」里排，不是全局最贵。
+   * 所以非默认排序时先收全命中再排、最后截 200；默认「上架顺序」仍保留提前 break
+   * （顺序=appid 升序，前 200 个命中就是正确的前 200 条），搜索开销不变。
+   * 无搜索时 list 可能到 20 万条 —— 直接读 cols 列数组做比较，不套取数函数。 */
+  function sortList(a) {
+    if (a.length < 2 || st.sort === 'index') return;
+    const cols = P.cols();
+    const price = cols.price, rar = P.rarityArr();
+    /* 每条比较都带 x-y 兜底，保证同值稳定（不然同价卡每次刷新换位置）。 */
+    if (st.sort === 'price') { a.sort((x, y) => price[y] - price[x] || x - y); return; }
+    if (st.sort === 'rarity') { a.sort((x, y) => rar[y] - rar[x] || price[y] - price[x] || x - y); return; }
+    if (st.sort === 'new') {
+      /* 【未来日期必须排除】卡池实测有 16,401 条 rel 在当前时间之后
+       * （2026 未发售 4,148 / 2027 11,862 / 2030 年后 60 余条，含 7 条 2099-12-31 脏数据）。
+       * 直接按 rel 降序，榜单头部会被「即将推出」和脏日期占满，看不到真正刚上架的卡。
+       * 所以只认「已经发售」的日期，未发售与无日期一律归 0 沉底（内部仍按 appid 序）。
+       * key 预计算一次（20 万）而不是在比较器里判断，省掉 ~680 万次分支。 */
+      const rel = cols.rel, N = P.count(), now = Date.now() / 1000;
+      const key = new Uint32Array(N);
+      for (let i = 0; i < N; i++) {
+        const r = rel[i];
+        key[i] = (r >= 631152000 && r <= now) ? r : 0;
+      }
+      a.sort((x, y) => key[y] - key[x] || x - y);
+    }
+  }
+
+  function buildList() {
+    const N = P.count();
+    const rarity = P.rarityArr();
+    const bm = ECO.ownedBm();
+    const out = [];
+    const q = st.q.trim().toLowerCase();
+    const earlyExit = q && st.sort === 'index';
+    for (let i = 0; i < N; i++) {
+      if (st.rar >= 0 && rarity[i] !== st.rar) continue;
+      const has = BM.has(bm, i);
+      if (st.mode === 'owned' && !has) continue;
+      if (st.mode === 'unowned' && has) continue;
+      if (q) {
+        const nm = P.nameAt(i);
+        if (!nm || nm.toLowerCase().indexOf(q) < 0) continue;
+      }
+      out.push(i);
+      if (earlyExit && out.length >= SEARCH_CAP) break;
+    }
+    sortList(out);
+    if (q && out.length > SEARCH_CAP) out.length = SEARCH_CAP;
+    return out;
+  }
+
+  function invalidateCollect() {
+    st.colList = null;
+    /* 换筛选/换排序后列表内容整体换掉，停在原滚动位置只会看到「第 N 屏」的中段。
+     * 一律回到顶部；content 才是滚动容器（.virt 只是 position:relative）。
+     * 先归零再渲染：窗口是按 scrollTop 反算行号的，顺序反了会先算到旧位置那一窗。 */
+    content.scrollTop = 0;
+    renderCollect(true);
+  }
+
+  /* ---------- 图鉴渲染：窗口化（只画视口那几行） ----------
+   * 旧实现是「累积渲染」：滚到底再 append 60 张，节点只增不减。它的问题不是慢，
+   * 而是**起点固定**——滚动条直接拖到列表深处时，已渲染节点还停在第 0 行，
+   * 视口里一片空白，而且越拖越追不上（滚一次只加 60 张）。
+   * 现在改成窗口：只渲染「视口 ± WIN_BUF 行」，窗口跟着 scrollTop 平移，
+   * 拖到哪就画哪；节点数恒定十几格，几万个节点堆在 DOM 里的问题也一并消失。
+   * 不重建的条件是「可见区仍落在窗口内、且上下各留 1 行余量」：
+   * 慢滚每 6 行才重建一次，快拖只在停下的那一帧重建落在视口的那一窗。 */
+  const COL_N = 2;        // 图鉴固定 2 列
+  const WIN_BUF = 6;      // 视口上下各多渲染 6 行
+  let pitch = ART_H + GAP;  // 行高（卡高 + gap）；首次实测会校正
+  let winStart = -1;      // 当前窗口起始行
+  let winRows = 0;        // 当前窗口行数
+  let gridRaf = 0;
+  let gridTimer = 0;
+
+  /* #virt 相对 #content 内容顶端的偏移（上面还有排序条 / 稀有度条，不能直接拿 scrollTop 当行号） */
+  function virtTopInContent() {
+    const v = $('virt');
+    if (!v) return 0;
+    return v.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
+  }
+
+  /* 行高实测：卡片挂上 DOM 就能量（canvas 高度在 makeGCard 里已同步写死，不必等 rAF） */
+  function measurePitch(items) {
+    const first = items.children[0];
+    if (!first) return false;
+    const h = first.getBoundingClientRect().height;
+    if (h < 40) return false;
+    const next = h + GAP;
+    if (Math.abs(next - pitch) < 0.5) return false;
+    pitch = next;
+    return true;
+  }
+
+  /* 逐行平移窗口：只删边缘一行、补上新露出的一行，节点数和顺序都不变。
+   * 为什么不让 renderWindow 每次整窗重建：手机上一次重建 20 多格要做 20 多次
+   * createElement + canvas 绘制，滚起来会掉帧；逐行搬只动 2~4 个节点。
+   * 三种情况直接放弃（返回 false，交给整窗重建）：
+   *   偏移超过 8 行（快拖 / 跳转，逐行搬没有意义）、窗口已贴到列表末尾
+   *   （末行可能只有 1 张，删补会串行）。 */
+  function slideWindow(items, list, targetStart, totalRows, bm) {
+    const delta = targetStart - winStart;
+    if (!delta) return true;
+    if (Math.abs(delta) > 8) return false;
+    if (winStart + winRows > totalRows - 1) return false;
+    const mk = (r) => {
+      const a = r * COL_N, b = Math.min(list.length, a + COL_N);
+      const out = [];
+      for (let k = a; k < b; k++) out.push(makeGCard(list[k], { owned: !!BM.has(bm, list[k]) }));
+      return out;
+    };
+    if (delta > 0) {
+      for (let d = 0; d < delta; d++) {
+        for (let c = 0; c < COL_N; c++) { const f = items.firstChild; if (f) f.remove(); }
+        winStart++;
+        for (const el of mk(winStart + winRows - 1)) items.appendChild(el);
+      }
+    } else {
+      for (let d = 0; d < -delta; d++) {
+        for (let c = 0; c < COL_N; c++) { const l = items.lastChild; if (l) l.remove(); }
+        winStart--;
+        const first = items.firstChild;
+        for (const el of mk(winStart)) items.insertBefore(el, first);
+      }
+    }
+    return true;
+  }
+
+  function renderWindow(force) {
+    const list = st.colList;
+    if (!list || !list.length) return;
+    const box = $('virtInner');
+    const items = box.querySelector('.virt-items');
+    if (!items) return;
+    const totalRows = Math.ceil(list.length / COL_N);
+    const H = totalRows * pitch;
+    if (box._h !== H) { box.style.height = H + 'px'; box._h = H; }
+    const vh = content.clientHeight || 700;
+    const top = content.scrollTop - virtTopInContent();
+    const v0 = Math.max(0, Math.min(totalRows - 1, Math.floor(top / pitch)));
+    const v1 = Math.max(v0, Math.min(totalRows - 1, Math.ceil((top + vh) / pitch) - 1));
+    const bm = ECO.ownedBm();
+    /* 只要窗口还盖住可见区，就把窗口逐行平移到理想位置（每次只动边缘一行）；
+     * 盖不住了（快拖 / 跳转 / 到底）才整窗重建。早先的条件是「可见区落在窗口内
+     * 且上下各留 1 行」，实测太紧：滚 1~2 行就出界，于是每次都整窗重建，等于没做窗口化。 */
+    if (!force && winStart >= 0 && v0 >= winStart && v1 <= winStart + winRows - 1) {
+      const ns = Math.max(0, v0 - WIN_BUF);
+      const nr = Math.min(totalRows - ns, v1 - ns + 1 + WIN_BUF);
+      if (nr === winRows && slideWindow(items, list, ns, totalRows, bm)) {
+        items.style.transform = 'translateY(' + (winStart * pitch) + 'px)';
+        queueRefreshCovers();
+        return;
+      }
+    }
+    const start = Math.max(0, v0 - WIN_BUF);
+    const rows = Math.min(totalRows - start, v1 - start + 1 + WIN_BUF);
+    if (!force && start === winStart && rows === winRows) return;
+    winStart = start;
+    winRows = rows;
+    items.style.transform = 'translateY(' + (start * pitch) + 'px)';
+    items.innerHTML = '';
+    const end = Math.min(list.length, (start + rows) * COL_N);
+    for (let k = start * COL_N; k < end; k++) {
+      items.appendChild(makeGCard(list[k], { owned: !!BM.has(bm, list[k]) }));
+    }
+    /* 行高和假设不符：按实测值重来一次（只会发生一次，第二次测量必然相等） */
+    if (measurePitch(items)) { renderWindow(true); return; }
+    queueRefreshCovers();
+  }
+
+  function flushWindow() {
+    if (gridRaf) { cancelAnimationFrame(gridRaf); gridRaf = 0; }
+    if (gridTimer) { clearTimeout(gridTimer); gridTimer = 0; }
+    renderWindow(false);
+  }
+
+  /* 滚动后跟窗口：优先 rAF（一帧只跑一次），但补一条 120ms 定时器兜底。
+   * 原因是 rAF 在没有合成帧时根本不回调（本机 headless 实测：拖完滚动条 1.4s
+   * 窗口还停在第 0 行，视口全空）；真实环境里后台标签、低功耗模式也会这样。
+   * 有兜底之后，最坏情况是慢 120ms，不会出现「拖到深处一直白屏」。 */
+  function queueWindow() {
+    if (gridRaf || gridTimer) return;
+    gridRaf = requestAnimationFrame(flushWindow);
+    gridTimer = setTimeout(flushWindow, 120);
+  }
+
+  function renderCollect(reset) {
+    if (st.colList === null || reset === true) st.colList = buildList();
+    const list = st.colList;
+    const box = $('virtInner');
+    if (!list.length) {
+      box.style.height = '0px';
+      box._h = 0;
+      box.innerHTML = '<div class="empty"><b>没有匹配的卡</b>换个筛选或清空搜索</div>';
+      winStart = -1; winRows = 0;
+      liveCovers.clear();
+      return;
+    }
+    if (reset === true || !box.querySelector('.virt-items')) {
+      box.innerHTML = '';
+      const items = document.createElement('div');
+      items.className = 'virt-items';
+      box.appendChild(items);
+      winStart = -1; winRows = 0;
+      /* 整窗重建：旧节点全没了，挂图登记一并清空（refreshGridCovers 也会按 isConnected 回收） */
+      liveCovers.clear();
+    }
+    /* 不传 force：winStart 已被置 -1，renderWindow 自己就会重建一窗 */
+    renderWindow(false);
+  }
+
+  content.addEventListener('scroll', () => {
+    if ($('pg-col').classList.contains('on')) queueWindow();
+    queueRefreshCovers();
+  }, { passive: true });
+
+  /* 窗口尺寸变化：行高不变（图区固定 100），但可见行数变了，得重算窗口 */
+  window.addEventListener('resize', () => {
+    if (!$('pg-col').classList.contains('on')) return;
+    pitch = ART_H + GAP;
+    winStart = -1; winRows = 0;
+    if (st.colList) { renderCollect(true); }
+  });
+
+  let qTimer = null;
+  $('q').addEventListener('input', (e) => {
+    const v = e.target.value;
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => {
+      st.q = v;
+      if (!$('pg-col').classList.contains('on')) switchTab('col');
+      invalidateCollect();
+    }, 220);
+  });
+
+  /* ---------- 展示位 ---------- */
+  /* 图区：有封面就铺真图 + 右下小光盘当稀有度徽章；没封面/加载失败退回程序绘制的大光盘。
+   * 404 记进 localStorage（上限 800 条、7 天自愈），下次先画光盘，不再重复发请求。
+   * 只记「确定要不到」的：图片段还没就绪时 coverUrlAt 返回 null，那种情况不记，
+   * 否则会把「只有 hash 目录封面」的卡（影之刃零这类）误判成没图。 */
+  const MISS_KEY = 'sc_cover_miss';
+  const MISS_TTL = 7 * 864e5;
+  let coverMiss = null;
+  function missSet() {
+    if (coverMiss) return coverMiss;
+    coverMiss = new Map();                 // appid -> 记录时间戳
+    try {
+      const o = JSON.parse(window.localStorage.getItem(MISS_KEY) || '{}');
+      const now = Date.now();
+      if (o && typeof o === 'object') {
+        for (const k in o) if (now - (+o[k] || 0) < MISS_TTL) coverMiss.set(+k, +o[k] || now);
+      }
+    } catch (e) { /* 坏数据当空表，下次会重建 */ }
+    return coverMiss;
+  }
+  function markCoverMiss(appid) {
+    const s = missSet();
+    s.set(appid, Date.now());
+    try {
+      const o = {};
+      let arr = Array.from(s.entries()).sort((a, b) => a[1] - b[1]);
+      if (arr.length > 800) arr = arr.slice(arr.length - 800);
+      for (const [k, t] of arr) o[k] = t;
+      window.localStorage.setItem(MISS_KEY, JSON.stringify(o));
+    } catch (e) { /* 配额/隐私模式：忽略，只是会多请求几次 */ }
+  }
+
+  /* 封面请求（展示位 + 图鉴共用）：成功 onDone(true)；
+   * 拿不到（无记录且老格式 404）→ 记黑名单后 onDone(false)。
+   * 第一次失败先当网络抖动重试一次（换 cache-buster），别一次抖动就把卡永久降级。 */
+  function requestCover(img, i, onDone) {
+    const url = P.coverUrlAt(i);
+    if (!url) {
+      /* 图片段是 boot 后 1200ms 才加载的：这时候不能当「没图」处理，
+       * 挂到 onImg 上等它就绪再试（带次数上限，防 coverUrlAt 一直返回 null 时自旋）。 */
+      const w = +(img.dataset.w || 0);
+      if (w < 6) {
+        img.dataset.w = w + 1;
+        P.onImg(() => {
+          if (!img.isConnected || img.getAttribute('src')) return;
+          requestCover(img, i, onDone);
+        });
+        return;
+      }
+      onDone(false);
+      return;
+    }
+    const appid = P.appidAt(i);
+    if (missSet().has(appid)) { onDone(false); return; }
+    let tries = 0;
+    img.onload = () => onDone(true);
+    img.onerror = () => {
+      if (tries++ === 0) {
+        setTimeout(() => {
+          if (img.isConnected) img.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'retry=1';
+        }, 420);
+        return;
+      }
+      markCoverMiss(appid);
+      onDone(false);
+    };
+    img.src = url;
+  }
+
+  function paintSlotArt(el, i) {
+    const img = el.querySelector('.cov');
+    const mini = el.querySelector('.minidisc');
+    const drawBig = () => {
+      if (img.parentNode) img.remove();
+      mini.className = 'bigart';
+      requestAnimationFrame(() => {
+        const w = mini.parentNode.clientWidth || 179;
+        DISC.paintArt(mini, i, w, 96, 34, true, w / 2, 48);
+      });
+    };
+    /* null = 图片段还没到（不许猜老格式），等 P.onImg 重渲染 */
+    if (!P.coverUrlAt(i)) { drawBig(); return; }
+    /* 小盘先画好；图片加载成功后才由 CSS 把 .hasCover 打开 */
+    mini.className = 'minidisc';
+    requestAnimationFrame(() => DISC.paintSoloDisc(mini, i, 15, false));
+    requestCover(img, i, (ok) => {
+      if (ok) el.classList.add('hasCover');
+      else { el.classList.remove('hasCover'); drawBig(); }
+    });
+  }
+
+  /* 图片段是后台加载的（boot 后 1200ms），到了要给已渲染的格子补图 */
+  P.onImg(() => { if ($('pg-slot').classList.contains('on')) renderSlots(); });
+
+  function renderSlots() {
+    const box = $('slots');
+    box.innerHTML = '';
+    const placed = ECO.placedList();
+    const slots = ECO.slotsFor(ECO.ownedCount());
+    $('slotCap').textContent = (ECO.slotSum() / 100).toFixed(0) + ' 元 · ' + ECO.coinsPerSec().toFixed(3) + ' 币/秒';
+    for (let k = 0; k < Math.max(slots, placed.length); k++) {
+      const i = placed[k];
+      if (i == null) {
+        const d = document.createElement('div');
+        d.className = 'slot empty';
+        d.textContent = '空位';
+        box.appendChild(d);
+        continue;
+      }
+      const rar = P.rarityAt(i);
+      const el = document.createElement('div');
+      el.className = 'slot';
+      el.innerHTML = '<div class="art"><img class="cov" alt="" decoding="async">' +
+        '<canvas class="minidisc"></canvas></div>' +
+        '<span class="star s-' + CLS[rar] + '">' + RNAME[rar] + '</span>' +
+        '<div class="bar"><div class="nm"></div><div class="p"></div></div>';
+      el.querySelector('.nm').textContent = DISC.nameOf(i);
+      el.querySelector('.p').textContent = '¥' + (P.priceAt(i) / 100).toFixed(0) + ' · ' +
+        (P.priceAt(i) / 100 / 5000).toFixed(3) + ' 币/秒';
+      el.addEventListener('click', () => openDetail(i));
+      box.appendChild(el);
+      paintSlotArt(el, i);
+    }
+  }
+
+  /* ---------- 设置 ---------- */
+  /* ---------- 运行环境自检（存档能不能跨刷新，全看这一段） ----------
+   * localStorage 是按 origin 分仓的。宿主「预览面板」每次打开都会分配一个新的随机端口
+   * （实测见过 52347 / 58114 / 59210 / 64566 / 53xxx…），端口一变就是另一个仓：
+   * 旧档还在，但读不到了 —— 表现就是「刷新永远从新档（90 币 / 5 张）开始」。
+   * 这里在存档同一个 key 空间里记一个启动计数：刷新后这个数字没变大，就是换了仓。
+   * 只写一个小整数，不参与存档内容，也不影响 reset。 */
+  const BOOT_KEY = 'sc_dev_boot';
+  let bootNo = 0, storeOk = true, storeErr = '';
+  function probeStore() {
+    try {
+      const n = parseInt(window.localStorage.getItem(BOOT_KEY) || '0', 10) || 0;
+      bootNo = n + 1;
+      window.localStorage.setItem(BOOT_KEY, String(bootNo));
+    } catch (e) {
+      storeOk = false; storeErr = e.message || String(e);
+    }
+  }
+
+  function renderSet() {
+    const sel = $('autoPack');
+    /* 包列表是动态的（类型包按「已收该类 10 款」解锁），所以不能只建一次 options：
+     * 原来是 `if (!sel.options.length)`，新解锁的包要重启才出现。
+     * 现在按 ownedCount 版本重建；change 监听只绑一次，避免每次重建叠一层。
+     * 顺便只列「已开放」的包 —— 下拉里的包必须是玩家此刻真能买的。 */
+    if (!sel.dataset.bound) {
+      sel.dataset.bound = '1';
+      sel.addEventListener('change', () => {
+        ECO.state().autoPack = sel.value;
+        SAVE.markDirty();
+        toast('离线结算改用：' + sel.options[sel.selectedIndex].text);
+      });
+    }
+    if (autoPackVer !== ECO.ownedCount()) {
+      autoPackVer = ECO.ownedCount();
+      const list = PK.packsFor(ECO.ownedCount()).filter((p) => p.unlocked && p.id !== 'legend');
+      sel.innerHTML = '';
+      for (const p of list) {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = p.name + '（' + unitStr(p) + ' 币/张）';
+        sel.appendChild(o);
+      }
+    }
+    /* 存档里停的包若已不可用（口径变了/换档），回落标准包并写回，别让离线结算用一个买不到的包 */
+    let ap = ECO.state().autoPack || 'standard';
+    if (!sel.querySelector('option[value="' + ap + '"]')) {
+      ap = 'standard';
+      ECO.state().autoPack = ap;
+    }
+    sel.value = ap;
+    /* 自动开包是后期功能：解锁前下拉置灰，副行说明还差多少。 */
+    const autoOn = ECO.autoUnlocked();
+    sel.disabled = !autoOn;
+    $('autoPackTip').textContent = autoOn
+      ? '手选。定向包抽干后会回落标准包。'
+      : '收集 ' + fmt(ECO.AUTO_UNLOCK_OWNED) + ' 款后开放（当前 ' + fmt(ECO.ownedCount()) + ' 款）。';
+    $('capInfo').textContent = ECO.offlineCapHours() + ' 小时（收集越多越久，24 小时封顶）';
+    const lr = SAVE.lastResult();
+    /* 【不能只看 lr.at】load() 失败（source:'none'）时也会写 at，于是从没存过的档
+     * 会显示成「上次保存 · 0.0 KB」。要按 ok 分流，小档也别用 KB 硬凑成 0.0。 */
+    if (lr && lr.ok === true) {
+      const kb = lr.bytes >= 1024 ? (lr.bytes / 1024).toFixed(1) + ' KB' : lr.bytes + ' B';
+      $('saveInfo').textContent = '上次保存 ' + new Date(lr.at).toLocaleTimeString('zh-CN') + ' · ' + kb;
+    } else if (lr && lr.ok === false && lr.bytes === 0) {
+      $('saveInfo').textContent = '还没有存档，改动后自动保存';
+    } else {
+      $('saveInfo').textContent = '改动后自动保存';
+    }
+    $('verInfo').textContent = '卡池 ' + P.count().toLocaleString('en-US') + ' 款 · 存档 v' +
+      ECO.SAVE_VERSION + ' · ' + P.appidHash();
+    const originTxt = (location.origin && location.origin !== 'null')
+      ? location.origin
+      : location.protocol.replace(':', '') + '://（无 origin）';
+    $('envInfo').textContent = storeOk
+      ? originTxt + ' · 第 ' + bootNo + ' 次启动' + (bootNo === 1 ? '（刷新后仍是 1，说明地址换了、档在另一个仓）' : '')
+      : originTxt + ' · 存储不可写：' + storeErr;
+  }
+
+  $('saveNow').addEventListener('click', () => {
+    SAVE.saveNow({ mirror: true }).then((ok) => {
+      $('saveInfo').textContent = ok ? '已保存 ' + new Date().toLocaleTimeString('zh-CN') : '保存失败';
+      toast(ok ? '已保存' : '保存失败：存储空间不足或被拒');
+    });
+  });
+
+  $('settleNow').addEventListener('click', () => {
+    settle(true);
+  });
+
+  $('resetBtn').addEventListener('click', () => {
+    if (!confirm('清空全部收集进度？不可撤销。')) return;
+    ECO.reset();
+    SAVE.saveNow({ mirror: true });
+    SAVE.markDirty();
+    toast('已重置');
+    renderAll(true);
+  });
+
+  /* ---------- 离线结算 ----------
+   * 两条出口：
+   *   · 自动开包解锁了、且这趟真的开了包 → 弹「离线战报」浮层（按稀有度分组列新卡）
+   *   · 没解锁 / 币不够一包 → 只给一句 toast，卡留着让玩家自己开
+   */
+  function settle(manual) {
+    return ECO.settleOfflineAuto(Date.now(), { packId: ECO.state().autoPack, budgetMs: 8 }).then((s) => {
+      renderAll(true);
+      if (s.packs > 0) {
+        showReport(s);
+      } else if (manual || s.newCount > 0 || s.gain > 0) {
+        let msg = '离线 ' + (s.capped / 3600).toFixed(1) + ' 小时：+' + Math.round(s.gain) + ' 币';
+        if (s.locked) msg += ' · 自动开包在收集 ' + fmt(ECO.AUTO_UNLOCK_OWNED) + ' 款后开放';
+        else if (s.gain > 0) msg += ' · 还不够开一包';
+        toast(msg, 3600);
+      }
+      if (s.newCount > 0) invalidateCollect();
+      return s;
+    });
+  }
+
+  /* ---------- tab 切换 ---------- */
+  function switchTab(name) {
+    const pages = { open: 'pg-open', col: 'pg-col', slot: 'pg-slot', set: 'pg-set' };
+    for (const k in pages) $('pg-' + (k === 'open' ? 'open' : k)).classList.toggle('on', k === name);
+    for (const b of $('tabbar').children) b.classList.toggle('on', b.dataset.tab === name);
+    content.scrollTop = 0;
+    if (name === 'col') { renderRarBar(); renderCollect(true); }
+    if (name === 'slot') renderSlots();
+    if (name === 'set') renderSet();
+    /* 换页后可见区域全变了：图鉴 / 最近获得的封面层要重算（隐藏页的格子会被顺手撤图） */
+    queueRefreshCovers();
+  }
+
+  $('tabbar').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    /* 鉴赏家是浮层入口，不是页面：不切 tab、不重置当前页的 on 态 */
+    if (b.dataset.tab === 'curator') { openCurator(); return; }
+    switchTab(b.dataset.tab);
+  });
+  $('navOwned').addEventListener('click', () => switchTab('col'));
+  $('navWallet').addEventListener('click', () => switchTab('slot'));
+  $('navLevel').addEventListener('click', () => openCurator());
+
+  /* ---------- 鉴赏家档案 + 天赋树 ---------- */
+  const T = window.SC.talents;
+  let curatorTab = 'talent';
+
+  function curatorHead() {
+    const lv = ECO.levelInfo();
+    $('cuBadge').textContent = 'Lv' + lv.lv;
+    $('cuBadge').style.borderColor = lv.color;
+    $('cuLv').textContent = lv.title + ' · Lv ' + lv.lv;
+    $('cuTitle').textContent = lv.title;
+    $('cuTitle').style.color = lv.color;
+    $('cuExp').textContent = fmt(lv.xp) + ' / ' + fmt(lv.next) + ' XP · 还需 ' + fmt(lv.need);
+    $('cuBar').style.width = (lv.inLv * 100).toFixed(1) + '%';
+    $('cuMul').textContent = '+' + ((lv.mul - 1) * 100).toFixed(0) + '% 币获取 · 已收 ' + coinsStr(ECO.ownedCount()) + ' 款';
+  }
+
+  function cell(b) {
+    const info = ECO.talentInfo(b.id);
+    const el = document.createElement('button');
+    el.className = 'tg';
+    if (info.reason === 'max') el.classList.add('maxed');
+    else if (!info.reason) el.classList.add('ready');
+    else if (info.reason === 'level' || info.reason === 'prereq') el.classList.add('locked');
+    if (info.reason === 'max') {
+      el.textContent = '✓';
+      el.title = b.name + ' Lv' + info.lv + '/' + info.max + ' 已满级';
+    } else {
+      /* 价格是 4~6 位数，格宽只有 30px：用 k 缩写，完整值放 title。
+       * 不可买时显示门槛（Lv50 / 前置），让格子本身解释为什么点不了。 */
+      const price = info.cost >= 1000 ? (info.cost / 1000).toFixed(0) + 'k' : String(info.cost);
+      el.textContent = info.reason === 'level' ? 'L' + info.gate
+        : info.reason === 'prereq' ? '🔒' : price;
+      el.title = b.name + ' Lv' + (info.lv + 1) + '/' + info.max + '\n' + b.desc +
+        '\n' + (info.reason === 'level' ? '需要鉴赏家 Lv' + info.gate + '（当前 Lv' + info.myLv + '）'
+        : info.reason === 'prereq' ? '需要「' + info.prereq + '」达到 ' + T.EYE_NEED + ' 级'
+        : info.reason === 'coins' ? '需要 ' + coinsStr(info.cost) + ' 币'
+        : '花费 ' + coinsStr(info.cost) + ' 币') +
+        (info.assumed ? '\n※ 价格为推定值（待标定）' : '');
+    }
+    el.addEventListener('click', () => {
+      if (info.reason === 'max') { toast('这条分支已经点满了'); return; }
+      if (info.reason === 'level') { toast('需要鉴赏家 Lv' + info.gate + '，当前 Lv' + info.myLv); return; }
+      if (info.reason === 'prereq') { toast('需要「' + info.prereq + '」达到 ' + T.EYE_NEED + ' 级'); return; }
+      const r = ECO.buyTalent(b.id);
+      if (!r.ok) { toast(r.reason === 'coins' ? '币不够' : '暂时不能购买'); return; }
+      toast(b.name + ' 升到 Lv' + r.lv + ' · 花费 ' + coinsStr(r.cost) + ' 币');
+      renderTop(); renderHero(); renderCurator();
+    });
+    return el;
+  }
+
+  function renderTalents() {
+    const box = $('cuBody');
+    box.innerHTML = '';
+    const branches = T.list();
+    /* 47 条议价按包解锁顺序排成一行一条；其余 6 条固定分支随后。
+     * 分组标题让 53 行不至于糊成一片。 */
+    const groups = [
+      ['全部卡包 · 议价（每包一条，20 级）', branches.filter((b) => b.kind === 'bargain')],
+      ['成长分支', branches.filter((b) => b.kind !== 'bargain')],
+    ];
+    let spent = 0;
+    for (const [title, list] of groups) {
+      const sec = document.createElement('div');
+      sec.className = 'tsec';
+      const head = document.createElement('div');
+      head.className = 'thead';
+      head.innerHTML = '<b></b><span></span><em></em>';
+      head.querySelector('b').textContent = title;
+      head.querySelector('span').textContent = list.length + ' 条';
+      head.querySelector('em').textContent = title.indexOf('议价') >= 0 ? '每级 −2%' : '逐级解锁';
+      sec.appendChild(head);
+      const grid = document.createElement('div');
+      grid.className = 'tgrid';
+      for (const b of list) {
+        grid.appendChild(cell(b));
+        const info = ECO.talentInfo(b.id);
+        for (let k = 1; k <= info.lv; k++) spent += b.costs[k - 1];
+      }
+      sec.appendChild(grid);
+      box.appendChild(sec);
+    }
+    $('cuSum').textContent = '已投入 ' + coinsStr(spent) + ' 币 · 剩余 ' +
+      (branches.reduce((s, b) => s + b.levels, 0) - branches.reduce((s, b) => s + ECO.talentInfo(b.id).lv, 0)) + ' 格未点';
+  }
+
+  function renderAbout() {
+    const box = $('cuBody');
+    box.innerHTML = '';
+    const lv = ECO.levelInfo();
+    const sec = document.createElement('div');
+    sec.className = 'tsec';
+    let html = '<div class="thead"><b>成长路线</b><span>经验 = 每张抽到的卡按档位计</span></div>' +
+      '<div style="font:400 11.5px/1.7 \'Segoe UI\',\'Microsoft YaHei\',sans-serif;color:#8fa6ba;padding:2px 0 8px">' +
+      '每抽到一张卡（新卡或重复）都给经验，稀有度越高给得越多：<br>' +
+      '？ 1 · N 2 · R 3 · SR 6 · SSR 12 · UR 30<br>' +
+      '每级 +1% 币获取，当前 <b style="color:#beee11">+' + ((lv.mul - 1) * 100).toFixed(0) + '%</b>。' +
+      '</div>';
+    for (const t of T.TITLES) {
+      const cur = lv.lv >= t[0] && lv.lv <= t[1];
+      html += '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.04);' +
+        (cur ? 'color:' + t[3] : 'color:#7f95aa') + ';font:600 11px/1 \'Segoe UI\',\'Microsoft YaHei\',sans-serif">' +
+        '<span style="width:74px">Lv ' + t[0] + (t[1] < 1000 ? '–' + t[1] : '+') + '</span>' +
+        '<span>' + t[2] + '</span>' + (cur ? '<span style="margin-left:auto">当前</span>' : '') + '</div>';
+    }
+    sec.innerHTML = html;
+    box.appendChild(sec);
+  }
+
+  function renderCurator() {
+    curatorHead();
+    if (curatorTab === 'talent') renderTalents(); else renderAbout();
+  }
+  function openCurator() {
+    $('curator').classList.add('show');
+    renderCurator();
+  }
+  $('cuClose').addEventListener('click', () => $('curator').classList.remove('show'));
+  $('curator').querySelector('.ctabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    curatorTab = b.dataset.ctab;
+    for (const x of $('curator').querySelectorAll('.ctabs button')) x.classList.toggle('on', x === b);
+    renderCurator();
+  });
+  ECO.onTalentChange(() => { if ($('curator').classList.contains('show')) renderCurator(); });
+
+  /* ---------- 卡片详情浮层 ----------
+   * 入口三个：图鉴格 / 展示位格 / 最近获得格。未收集的卡也能点开（看数据，不能放入展示位）。
+   * 主视觉：卡池只有 10.5% 有封面，所以无封面时用「大光盘」当主视觉，而不是留一块空灰。
+   * 光盘走 DISC.paintSoloDisc，后续换贴图时这里不用改。
+   */
+  let detailIdx = -1;
+
+  const tierCls = (r) => CLS[r].toLowerCase();
+
+  function setHeroCover(i) {
+    const hero = $('dhero'), cover = $('dcover');
+    const url = P.hasImgAt(i) ? P.imgUrlAt(i) : null;
+    if (!url) {
+      hero.classList.add('noCover');
+      cover.style.backgroundImage = '';
+      return;
+    }
+    /* 先按「有封面」布局，同时探一下能不能真加载；失败再退回无封面布局 */
+    hero.classList.remove('noCover');
+    cover.style.backgroundImage = 'url("' + url + '")';
+    const probe = new Image();
+    probe.onerror = () => {
+      if (detailIdx !== i) return;
+      hero.classList.add('noCover');
+      cover.style.backgroundImage = '';
+    };
+    probe.src = url;
+  }
+
+  function statCell(label, val, miss) {
+    const d = document.createElement('div');
+    d.className = 'dstat' + (miss ? ' miss' : '');
+    const b = document.createElement('b');
+    b.textContent = val;
+    const s = document.createElement('s');
+    s.textContent = label;
+    d.appendChild(b); d.appendChild(s);
+    $('dstats').appendChild(d);
+    return d;
+  }
+
+  /* Steam 评测档位：颜色取自官方 store.css —— 正面 #66C0F4 / 褒贬不一 #B9A074 / 差评 #C85E2D。
+     「好评如潮」与「特别好评」共用 positive class，同为蓝色，没有独立专属色。
+     阈值 Valve 未公布，取社区实测（好评率 95/80/70/40/20 + 评价数 500/50 分界）。 */
+  function reviewTier(ratio, count) {
+    if (ratio == null || count < 10) return null;   // 不足 10 篇：Steam 不显示档位
+    const p = ratio * 100;
+    if (p >= 95 && count >= 500) return { name: '好评如潮', color: '#66c0f4' };
+    if (p >= 80 && count >= 50)  return { name: '特别好评', color: '#66c0f4' };
+    if (p >= 80)                 return { name: '好评',     color: '#66c0f4' };
+    if (p >= 70)                 return { name: '多半好评', color: '#66c0f4' };
+    if (p >= 40)                 return { name: '褒贬不一', color: '#b9a074' };
+    if (p >= 20)                 return { name: '多半差评', color: '#c85e2d' };
+    if (count >= 500)            return { name: '差评如潮', color: '#c85e2d' };
+    if (count >= 50)             return { name: '特别差评', color: '#c85e2d' };
+    return { name: '差评', color: '#c85e2d' };
+  }
+
+  function moneyStr(fen) {
+    const y = fen / 100;
+    return '¥' + (fen % 100 === 0 ? y.toFixed(0) : y.toFixed(2));
+  }
+
+  /* 角标单独抽出来：换展示位后只需重画这一行，不必整体重开详情（重开会重置滚动、
+   * 也会重新触发封面加载探测，视觉上闪一下） */
+  function paintBadges(i) {
+    const rar = P.rarityAt(i);
+    const owned = ECO.hasOwned(i);
+    const bg = $('dbadges');
+    bg.innerHTML = '';
+    const badge = (t, cls) => {
+      const s = document.createElement('span');
+      s.className = 'dbadge' + (cls ? ' ' + cls : '');
+      s.textContent = t;
+      bg.appendChild(s);
+    };
+    badge(RNAME[rar], tierCls(rar));
+    badge(owned ? '已收集' : '未收集', owned ? 'hi' : '');
+    const at = ECO.placedList().indexOf(i);
+    if (at >= 0) badge('展示位 ' + (at + 1), 'hi');
+    if (P.isToll(i)) badge('天价升档');
+    const fl = P.flagsAt(i);
+    const pr = P.priceAt(i);
+    /* 折扣徽章已移除：详情是「已入库」视角，折扣对已拥有的游戏无意义 */
+    if (pr === 0) badge('免费');
+    if (fl & 2) badge('有中文');
+    if (fl & 1) badge('抢先体验');
+  }
+
+  /* 详情页「类型」行：数据来自 40 个类型包的位图（与商店同源，零新增数据）。
+   * 排序按包体量升序 —— 小包更能说明这是什么游戏（沉浸潜行 3,144 > 动作 几万）。
+   * 一个包都不在 = 构建期 top8 规则没命中（Steam 没给标签，或标签都不在前 8 位），
+   * 显示「未归类」而不是留空，否则玩家会以为缺数据；这类款另有「其他」包可抽（见 docs/类型包-v2.md）。 */
+  function paintTypes(i) {
+    const box = $('dtypes');
+    if (!box) return;
+    /* 类型数据来自 pack_runtime.js。万一它没加载（旧缓存 / 直接引用单文件调试），
+       整行隐藏，而不是把所有游戏都标成「未归类」——那是在说谎。 */
+    if (!window.__TYPE_PACKS__ || !window.__TYPE_PACKS__.meta) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = '';
+    const lab = document.createElement('em');
+    lab.textContent = '类型';
+    box.appendChild(lab);
+    const list = PK.typesOf(i);
+    if (!list.length) {
+      const s = document.createElement('span');
+      s.className = 'dtype other';
+      s.textContent = '未归类';
+      box.appendChild(s);
+      return;
+    }
+    for (const t of list) {
+      const s = document.createElement('span');
+      s.className = 'dtype';
+      s.textContent = t.name;
+      box.appendChild(s);
+    }
+  }
+
+  function openDetail(i) {
+    if (i == null || i < 0 || i >= P.count()) return;
+    detailIdx = i;
+    /* 结算抽屉(z-index 100)开着时，详情要抬到它上面；关掉详情再落回。
+       所有卡位共用这一个判断，不必在每个点击处传参。 */
+    const ub = document.getElementById('ub-root');
+    $('detail').classList.toggle('over-ub', !!(ub && ub.classList.contains('on')));
+
+    $('dname').textContent = DISC.nameOf(i);
+
+    /* 副标题：年份（拥有者档位是 SteamSpy 粗估、口径不可靠，已从详情移除） */
+    $('dsub').textContent = P.yearAt(i) ? (P.yearAt(i) + ' 年发行') : '';
+
+    paintBadges(i);
+    paintTypes(i);
+
+    /* 数据 2×3 */
+    const pr = P.priceAt(i);
+    $('dstats').innerHTML = '';
+    statCell('价格', pr === 0 ? '免费' : moneyStr(pr), false);
+    const rr = P.reviewRatioAt(i);
+    const nrev = P.reviewAt(i);
+    const tier = reviewTier(rr, nrev);
+    /* Steam 不显示裸好评率，显示档位名；颜色取官方 store.css 三色。
+       有档位时小字带百分比（如「总体评测 · 96%」），不足 10 篇显示「评价不足」。 */
+    const revCell = statCell('总体评测', tier ? tier.name : '评价不足', !tier);
+    if (tier) {
+      revCell.querySelector('b').style.color = tier.color;
+      revCell.querySelector('s').textContent = '总体评测 · ' + Math.round(rr * 100) + '%';
+    }
+    const rel = P.relAt(i);
+    if (rel > 0 && P.yearAt(i)) {
+      const d = new Date(rel * 1000);
+      const mm = ('0' + (d.getMonth() + 1)).slice(-2);
+      const dd = ('0' + d.getDate()).slice(-2);
+      statCell('发行日期', d.getFullYear() + '-' + mm + '-' + dd, false);
+    }
+    statCell('评价数', nrev > 0 ? nrev.toLocaleString('en-US') : '无', nrev <= 0);
+    /* 拥有者行已移除：SteamSpy 分桶是粗估（发售 1 个月新游戏也被标「2 万+」），与真实评价数矛盾。
+       格数为奇数时最后一格通栏，否则右下角会空一块 */
+    const cells = $('dstats').children;
+    if (cells.length % 2 === 1) cells[cells.length - 1].classList.add('wide');
+    $('dappid').textContent = 'AppID ' + P.appidAt(i);
+
+    setHeroCover(i);
+    DISC.paintSoloDisc($('ddiscCv'), i, 88, true);
+    $('dwrap').scrollTop = 0;
+    refreshDetailBtn();
+    $('detail').classList.add('show');
+  }
+
+  function closeDetail() {
+    detailIdx = -1;
+    $('detail').classList.remove('show');
+    $('detail').classList.remove('over-ub');
+    $('dpick').classList.remove('show');
+  }
+
+  /* 统一详情入口：所有能点卡的位置（图鉴/结果/战报/展示位/结算抽屉）都走这一个。
+     unbind.js 的结算抽屉不能直接引用本 IIFE 内的 openDetail，从这里导出。 */
+  (window.SC.ui = window.SC.ui || {}).openDetail = openDetail;
+
+  function slotHintCps(pr) { return (pr / 100 / 5000).toFixed(3); }
+
+  function refreshDetailBtn() {
+    const i = detailIdx;
+    if (i < 0) return;
+    const btn = $('dactBtn'), hint = $('dhint');
+    const owned = ECO.hasOwned(i);
+    const placed = ECO.placedList();
+    const slots = ECO.slotsFor(ECO.ownedCount());
+    const at = placed.indexOf(i);
+    const pr = P.priceAt(i);
+
+    btn.disabled = false;
+    if (!owned) {
+      btn.textContent = '未收集 · 无法放入展示位';
+      btn.className = 'dbtn';
+      btn.disabled = true;
+      hint.innerHTML = '开包抽到这张后才能放进展示位。';
+      return;
+    }
+    if (at >= 0) {
+      btn.textContent = '从展示位移出（第 ' + (at + 1) + ' 位）';
+      btn.className = 'dbtn danger';
+      hint.innerHTML = '移出后产能会减少 <b>' + slotHintCps(pr) + ' 币/秒</b>。' +
+        '<br>新抽到的更贵卡仍会自动顶掉最便宜的那一格。';
+      return;
+    }
+    const hasEmpty = placed.indexOf(null) >= 0 || placed.length < slots;
+    if (hasEmpty) {
+      btn.textContent = '放入展示位';
+      btn.className = 'dbtn primary';
+      hint.innerHTML = '放入后产能 <b>+' + slotHintCps(pr) + ' 币/秒</b>（' +
+        moneyStr(pr) + ' ÷ 5000）。';
+    } else {
+      btn.textContent = '展示位已满 · 换一张';
+      btn.className = 'dbtn primary';
+      hint.innerHTML = '展示位 <b>' + slots + ' 格</b>都已被占，需要选一张移出。';
+    }
+  }
+
+  /* 展示位满时：在浮层里直接选「移出哪一张」 */
+  function openPicker() {
+    const box = $('dpkList');
+    box.innerHTML = '';
+    const placed = ECO.placedList();
+    const i = detailIdx;
+    const myPr = P.priceAt(i);
+    let allCheaper = true;   // 这张比每一格都便宜 → 换哪张都掉产能，得提前说
+    placed.forEach((j) => { if (j != null && P.priceAt(j) < myPr) allCheaper = false; });
+    $('dpkNote').innerHTML = allCheaper
+      ? '<b style="color:#e5a0a0">这张不比展示位里任何一格贵</b>，换上去产能不会提升。' +
+        '通常更划算的做法是等抽到更贵的卡——新卡比最便宜的一格贵时会自动顶替。'
+      : '选一张移出，这张会放进去。展示位按卡价降序，放进去后会自动排到对应位置。移出的卡仍在你图鉴里，只是不再计产能。';
+    placed.forEach((j, k) => {
+      if (j == null) return;
+      const row = document.createElement('div');
+      row.className = 'dprow';
+
+      const pa = document.createElement('div');
+      pa.className = 'pa';
+      const cv = document.createElement('canvas');
+      pa.appendChild(cv);
+
+      const pt = document.createElement('div');
+      pt.className = 'pt';
+      const b = document.createElement('b');
+      b.textContent = DISC.nameOf(j);
+      const s = document.createElement('s');
+      const jp = P.priceAt(j);
+      const dYuan = Math.round(myPr / 100) - Math.round(jp / 100);
+      s.textContent = moneyStr(jp) + ' · ' + slotHintCps(jp) + ' 币/秒' +
+        (dYuan === 0 ? ' · 换后产能不变' :
+          ' · 换后产能 ' + (dYuan > 0 ? '+' : '') + (dYuan / 5000).toFixed(3));
+      pt.appendChild(b); pt.appendChild(s);
+
+      const go = document.createElement('button');
+      go.className = 'go';
+      go.textContent = '换掉这张';
+      go.addEventListener('click', () => {
+        const r = ECO.placeCard(i, k);
+        $('dpick').classList.remove('show');
+        if (r.ok) {
+          afterSlotChange();
+          toast('已换上：' + DISC.nameOf(i), 2000);
+        } else {
+          toast('换位失败：' + r.reason);
+        }
+      });
+
+      row.appendChild(pa); row.appendChild(pt); row.appendChild(go);
+      box.appendChild(row);
+      requestAnimationFrame(() => DISC.paintArt(cv, j, 42, 42, 17, false));
+    });
+    $('dpick').classList.add('show');
+  }
+
+  /* 展示位变动后的统一收尾：产能变了，顶栏/展示位页/详情角标都要跟着刷 */
+  function afterSlotChange() {
+    SAVE.markDirty();
+    renderTop();
+    if ($('pg-slot').classList.contains('on')) renderSlots();
+    if (detailIdx >= 0) {
+      paintBadges(detailIdx);
+      refreshDetailBtn();
+    }
+  }
+
+  $('dactBtn').addEventListener('click', () => {
+    const i = detailIdx;
+    if (i < 0 || !ECO.hasOwned(i)) return;
+    const placed = ECO.placedList();
+    const at = placed.indexOf(i);
+    if (at >= 0) {
+      ECO.removeSlot(at);
+      afterSlotChange();
+      toast('已移出展示位', 1800);
+      return;
+    }
+    const r = ECO.placeCard(i);
+    if (r.ok) {
+      afterSlotChange();
+      toast('已放入展示位第 ' + (r.slot + 1) + ' 位', 1800);
+    } else if (r.reason === 'full') {
+      openPicker();
+    } else if (r.reason === 'already') {
+      afterSlotChange();
+      toast('这张已经在展示位里了');
+    } else {
+      toast('放不进去：' + r.reason);
+    }
+  });
+
+  $('dclose').addEventListener('click', closeDetail);
+  $('dpkCancel').addEventListener('click', () => $('dpick').classList.remove('show'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('dpick').classList.contains('show')) $('dpick').classList.remove('show');
+    else if ($('detail').classList.contains('show')) closeDetail();
+  });
+
+
+  /* ---------- 首屏 ---------- */
+  function renderAll(resetCol) {
+    renderTop(); renderPacks(); renderHero(); renderRecent();
+    if (resetCol) invalidateCollect();
+    else if ($('pg-col').classList.contains('on')) renderCollect(false);
+    if ($('pg-slot').classList.contains('on')) renderSlots();
+    if ($('pg-set').classList.contains('on')) renderSet();
+  }
+
+  /* ---------- 币随产能增长 ---------- */
+  let lastTick = Date.now();
+  let lastColTop = -1;      // tick 里比对用：上一次已同步的图鉴 scrollTop
+  function tick() {
+    const now = Date.now();
+    const dt = (now - lastTick) / 1000;
+    lastTick = now;
+    /* dt 上限 60s：后台节流（setInterval 降到 1 次/分钟）时不算在线，
+       把这段时长留给离线结算。creditOnline 内部会推进 state.last，
+       否则「领取收益」会把在线这段时间再发一遍。 */
+    if (dt > 0 && dt < 60) ECO.creditOnline(dt, now);
+    /* 图鉴窗口的最后一道兜底：把滚动条直接拖到列表深处时，scroll 事件实测会晚到
+     * （本机 headless：scrollTop 已到 8,609,136，窗口还停在第 0 行，视口全空）。
+     * 250ms 比对一次 scrollTop 的成本是一次属性读，换来「怎么拖都不会白屏」。 */
+    if ($('pg-col').classList.contains('on') && content.scrollTop !== lastColTop) {
+      lastColTop = content.scrollTop;
+      flushWindow();
+      flushCovers();
+    }
+    renderTop();
+    renderHero();
+  }
+
+  /* ---------- 启动 ---------- */
+  function boot() {
+    probeStore();
+    P.configure({ base: 'data/' });
+    $('bootMsg').textContent = 'meta → core';
+    P.load().then(() => {
+      $('bootMsg').textContent = '建立经济与存档';
+      ECO.attach();
+      SAVE.configure({ codec: browserCodec() });
+      return SAVE.load();
+    }).then((r) => {
+      /* 【必须是 r.data 不是 r.snap】save 层 assemble() 返回的是
+       *   { state:'ok', envelope, data }，没有 snap 字段。写成 r.snap 时得到 undefined，
+       *   restore(undefined) 直接 return false —— 不抛错、不弹提示，于是每次刷新都静默
+       *   回到新档（实测：写盘 646B 成功，二次打开 coins 回到 90.00、已收 0 张）。 */
+      if (r.state === 'ok') ECO.restore(r.data);
+      else if (r.state === 'none') ECO.seedStarters();
+      else {
+        toast('存档读取失败（' + r.code + '）：' + r.message + '。已从新档开始，旧档未被覆盖。', 8000);
+        ECO.seedStarters();
+      }
+      SAVE.startAuto();
+      loadSortPref();
+      renderSort();
+      renderFilters();
+      renderAll(true);
+      enableDragScroll();
+      $('boot').classList.add('off');
+      lastTick = Date.now();
+
+      /* 光盘贴图接入点：换成统一贴图时只改下面一行，绘制代码不用动。
+       *   DISC.setSkin('img/disc/base.png');                                    // 六档共用一张（按稀有度轻染）
+       *   DISC.setSkin({ default:'img/disc/base.png', 5:'img/disc/ur.png' });    // 分档覆盖
+       * 贴图异步就绪后重绘一次；加载失败自动回落程序化绘制，不留空圆。
+       * ⚠️ 新目录 game/img/ 必须加进打包清单（SHELLBREAK 漏打过图，线上白屏）。 */
+      DISC.onSkinChange(() => {
+        renderAll(true);
+        if (detailIdx >= 0) DISC.paintSoloDisc($('ddiscCv'), detailIdx, 88, true);
+      });
+
+      /* #col / #slot / #set 直接落在对应 tab（调试与深链用） */
+      const h = (location.hash || '').replace('#', '');
+      if (h && ['col', 'slot', 'set'].indexOf(h) >= 0) switchTab(h);
+
+      P.loadNames().then(() => {
+        /* 名字段是后台加载的，先画出来的卡片会退化成 appid —— 就绪后统一重绘一次 */
+        renderRecent();
+        invalidateCollect();
+        if ($('pg-slot').classList.contains('on')) renderSlots();
+      });
+      setTimeout(() => { P.loadImg(); }, 1200);
+
+      settle(false);
+      setInterval(tick, 250);
+    }).catch((e) => {
+      $('bootMsg').textContent = '加载失败：' + e.message;
+      $('bootMsg').style.color = '#e58484';
+    });
+  }
+
+  window.addEventListener('load', boot);
+})();

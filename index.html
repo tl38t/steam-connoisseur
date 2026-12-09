@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Steam 鉴赏家</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:#0a0d12;display:flex;align-items:center;justify-content:center;
+  font-family:"Segoe UI","Microsoft YaHei",-apple-system,system-ui,sans-serif;
+  color:#c7d5e0;overflow:hidden;
+}
+:root{
+  --bg:#171d25; --bg2:#1b2838; --panel:#2a3f5a; --panel-d:#16202d;
+  --text:#c7d5e0; --hi:#fff; --dim:#8f98a0; --blue:#66c0f4;
+}
+#app{
+  width:390px;height:min(844px,100vh);background:var(--bg);
+  display:flex;flex-direction:column;position:relative;overflow:hidden;
+  border-radius:0;
+}
+@media (min-width:520px){
+  #app{border-radius:38px;box-shadow:0 0 0 9px #0d1117,0 0 0 11px #202733,0 30px 70px rgba(0,0,0,.75)}
+}
+.statusbar{height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:12px;font-weight:600;background:var(--bg)}
+.sb-l,.sb-r{display:flex;align-items:center;gap:5px}
+.sb-dot{width:9px;height:9px;border-radius:2px;display:inline-block}
+.sb-dot.r{background:#e5484d}.sb-dot.b{background:#3d7ff0}
+.sig{display:flex;align-items:flex-end;gap:1.5px;height:10px}
+.sig i{width:2.5px;background:#e6edf3;border-radius:.5px;display:block}
+.sig i:nth-child(1){height:3px}.sig i:nth-child(2){height:5px}.sig i:nth-child(3){height:7px}.sig i:nth-child(4){height:10px}
+.batt{display:flex;align-items:center;gap:2px}
+.batt b{font-weight:600;font-size:11px}
+.batt u{width:20px;height:10px;border:1.2px solid #e6edf3;border-radius:2.5px;display:block;position:relative;text-decoration:none}
+.batt u::after{content:'';position:absolute;left:1.2px;top:1.2px;bottom:1.2px;width:70%;background:#e6edf3;border-radius:1px}
+.topbar{flex:0 0 54px;display:flex;align-items:center;gap:9px;padding:0 12px;background:var(--bg)}
+.brand{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.brand span{font:700 11px/1 "Segoe UI",sans-serif;letter-spacing:1.6px;color:#dfe7ee}
+.steamgl{width:19px;height:19px;flex:0 0 auto}
+.searchbox{flex:1 1 auto;height:34px;border-radius:17px;background:#21334a;display:flex;align-items:center;padding:0 12px;color:#7f8fa1;gap:7px}
+.searchbox input{flex:1;background:none;border:0;outline:0;color:#c7d5e0;font:inherit;font-size:13px;min-width:0}
+.searchbox input::placeholder{color:#7f8fa1}
+.searchbox svg{width:15px;height:15px;flex:0 0 auto}
+/* 导航行照 Steam 手机版顶栏字体：粗体无衬线、标签#c7d5e0、数值#66c0f4。
+   钱包单独靠最右（margin-left:auto），其余两组居左相邻。 */
+.navrow{flex:0 0 46px;display:flex;align-items:stretch;gap:2px;padding:0 4px;border-bottom:1px solid rgba(255,255,255,.05);font-family:"Motiva Sans","Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+.navrow button{flex:0 0 auto;min-width:0;background:none;border:0;padding:4px 8px 5px;font:inherit;color:#8fa6ba;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;cursor:pointer}
+.navrow button:active{background:rgba(255,255,255,.055)}
+.navrow #navWallet{margin-left:auto;align-items:flex-end}
+.navrow .row{display:flex;align-items:baseline;gap:5px}
+.navrow .k{font-family:inherit;font-weight:700;font-size:13px;line-height:1;color:#c7d5e0;letter-spacing:.2px;white-space:nowrap}
+.navrow .v{font-family:inherit;font-weight:700;font-size:13px;line-height:1;color:#66c0f4;font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap}
+.navrow .v b{font:inherit;color:inherit}
+.navrow .s{font-family:inherit;font-weight:400;font-size:9.5px;line-height:1;color:#5b6f83;font-variant-numeric:tabular-nums;padding-left:1px;white-space:nowrap}
+.navrow .lvbar{width:46px;height:2px;background:#26343f;border-radius:1px;overflow:hidden;display:block;margin-top:2px}
+.navrow .lvbar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#4b8fc4,#8fd0ff);border-radius:1px;text-decoration:none;transition:width .25s}
+.content{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.content::-webkit-scrollbar{display:none}
+.page{display:none}
+.page.on{display:block}
+.hero{margin:2px 10px 4px;height:172px;border-radius:6px;overflow:hidden;position:relative;cursor:pointer;background:linear-gradient(112deg,#132033 0%,#0d1723 46%,#0a1119 100%);border:1px solid rgba(102,192,244,.16);transition:transform .12s}
+.hero:active{transform:scale(.988)}
+.hero::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 24% 52%,rgba(102,192,244,.17),transparent 58%),radial-gradient(circle at 92% 12%,rgba(102,192,244,.09),transparent 46%);pointer-events:none}
+.hero canvas{position:absolute;left:20px;top:50%;transform:translateY(-50%);pointer-events:none;filter:drop-shadow(0 10px 20px rgba(0,0,0,.55))}
+.hero-txt{position:absolute;left:134px;right:16px;top:24px;z-index:2}
+.hero-t{font:700 18px/1.2 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;letter-spacing:.2px;text-shadow:0 1px 6px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-s{margin-top:7px;font:600 12px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;color:#b9c9d6}
+.hero-n{margin-top:3px;font-size:11px;line-height:1.5;color:#7f95aa}
+.hero-n b{color:var(--blue);font-weight:700;font-variant-numeric:tabular-nums}
+.hero-cta{position:absolute;right:14px;bottom:14px;z-index:2;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#4b8fc4,#2a6b9e);color:#fff;font:700 12px/1 "Segoe UI",sans-serif;letter-spacing:.6px;padding:9px 18px;border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.22)}
+.hero-cta.spent{background:#22303f;color:#7d8fa0;box-shadow:none}
+.sect{display:flex;align-items:center;justify-content:space-between;padding:13px 12px 8px}
+.sect h2{margin:0;font:600 16px/1.2 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;letter-spacing:.2px}
+.sect .act{font-size:11.5px;color:#7f95aa;background:none;border:0;padding:0;cursor:pointer;font-family:inherit}
+.hscroll{display:flex;gap:9px;padding:2px 12px 10px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;cursor:grab}
+.hscroll::-webkit-scrollbar{display:none}
+.hcard{flex:0 0 96px;display:flex;flex-direction:column;background:#16202d;border-radius:5px;overflow:hidden;position:relative;border:1px solid rgba(255,255,255,.06);scroll-snap-align:start;cursor:pointer}
+.hcard.on{border-color:#3d7fb8;box-shadow:0 0 0 1px rgba(61,127,184,.45),0 0 14px rgba(61,127,184,.2)}
+.hcard.lock{opacity:.42}
+.hcard .art{flex:0 0 132px;height:132px;position:relative}
+.hcard .art canvas{display:block;width:100%;height:100%}
+.hcard .cnt{position:absolute;right:4px;top:4px;z-index:2;background:rgba(16,23,31,.9);color:#fff;font:700 9.5px/1 "Segoe UI",sans-serif;padding:3px 5px;border-radius:9px;letter-spacing:.4px;border:1px solid rgba(255,255,255,.14)}
+.hcard .meta{flex:1 1 auto;padding:7px 7px 8px;background:#1d2a3a}
+.hcard .nm{font:600 12px/1.25 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hcard .sub{margin-top:3px;font:400 10.5px/1.35 "Segoe UI","Microsoft YaHei",sans-serif;color:#8ba1b6;min-height:2.7em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.hcard .unit{margin-top:2px;font:600 10.5px/1.3 "Segoe UI",sans-serif;color:#66c0f4;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hcard .unit em{font-style:normal;color:#7f95aa;font-weight:400;display:block}
+.pager{display:flex;padding:0 12px 6px;height:6px;align-items:center}
+.pager .track{width:100%;height:2px;background:#33414f;border-radius:1px;position:relative;overflow:hidden;display:block}
+.pager .track b{position:absolute;top:0;bottom:0;left:0;width:34%;background:#8ea6bd;border-radius:1px;display:block;transition:left .12s,width .12s}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;padding:0 12px 12px}
+.gcard{background:#16202d;border-radius:4px;overflow:hidden;position:relative}
+.gcard .art{line-height:0;position:relative;display:block}
+.gcard .art canvas{display:block;width:100%}
+/* 图鉴封面层：和展示位同款，但只给「视口 ±300px」那十几格挂图，滚出去就撤 src
+   （窗口化渲染后 DOM 里同时只有十来格，所以撤图逻辑在 ui.js refreshGridCovers 里按 rect 判） */
+.gcard .cov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 42%;opacity:0;transition:opacity .18s ease}
+.gcard.hasCover .cov{opacity:1}
+.gcard.hasCover .art::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:linear-gradient(180deg,rgba(0,0,0,.26) 0%,rgba(0,0,0,0) 38%,rgba(0,0,0,.26) 100%)}
+.gcard .bar{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 7px 6px;background:#1d2a3a}
+.gcard .bar .rv{font:600 10px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#c7d5e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard .bar .sz{font:800 8.5px/1 "Segoe UI",sans-serif;letter-spacing:.6px;flex:0 0 auto;padding:2.5px 4px;border-radius:2px}
+.star{position:absolute;top:0;left:0;z-index:3;font:800 10px/1 "Segoe UI",sans-serif;letter-spacing:1px;padding:4px 8px 5px;border-radius:0 0 4px 0;color:#0b1118;text-shadow:0 1px 0 rgba(255,255,255,.25)}
+/* 发售年份角标：只在「最新上架」排序下出现 —— 否则图鉴里看到顺序变化却看不出依据 */
+.gcard .yr{position:absolute;top:0;right:0;z-index:3;background:rgba(5,9,14,.74);color:#9fb4c7;font:700 8.5px/1 "Segoe UI",sans-serif;letter-spacing:.4px;padding:3.5px 5px 4px;border-radius:0 0 0 3px;font-variant-numeric:tabular-nums}
+.s-UR{background:linear-gradient(135deg,#ffe08a,#f0b429)}
+.s-SSR{background:linear-gradient(135deg,#dcbcff,#a259f7);color:#1a0b2e}
+.s-SR{background:linear-gradient(135deg,#d8e6f5,#94b3cf)}
+.s-R{background:linear-gradient(135deg,#5d7089,#33445a);color:#cfe0f0;text-shadow:none}
+.s-N{background:linear-gradient(135deg,#3b4657,#222b38);color:#93a3b5;text-shadow:none}
+.s-Q{background:linear-gradient(135deg,#4a4038,#2a241f);color:#a89b8c;text-shadow:none}
+.sz.s-UR{background:#f0b429;color:#3a2400}.sz.s-SSR{background:#a259f7;color:#fff}
+.sz.s-SR{background:#94b3cf;color:#16232f}.sz.s-R{background:#3c4d63;color:#bdd0e2}
+.sz.s-N{background:#28323f;color:#8494a6}.sz.s-Q{background:#332d26;color:#9c9083}
+.empty{padding:26px 20px 34px;text-align:center;color:#5d6f81;font-size:12.5px;line-height:1.7}
+.empty b{display:block;color:#8398ab;font-size:13px;margin-bottom:4px;font-weight:600}
+.tabbar{flex:0 0 54px;display:flex;align-items:center;justify-content:space-around;background:#101822;border-top:1px solid rgba(255,255,255,.055);padding:0 6px}
+.tabbar button{background:none;border:0;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;width:60px;height:44px;opacity:.62;transition:opacity .15s;flex-direction:column;gap:2px}
+.tabbar button span{font-size:9px;color:#a8b9c9;letter-spacing:.3px}
+.tabbar button.on{opacity:1}
+.tabbar button.on span{color:#66c0f4}
+.tabbar svg{width:20px;height:20px}
+.tabbar svg path,.tabbar svg rect,.tabbar svg circle{fill:#a8b9c9}
+.tabbar button.on svg path,.tabbar button.on svg rect,.tabbar button.on svg circle{fill:#66c0f4}
+.colbar{padding:6px 12px 8px}
+.colbar .row{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;flex:1 1 auto;min-width:0;cursor:grab}
+/* 拖拽滚动（ui.js enableDragScroll）：拖动中统一 grabbing 手型，并禁掉文字选中，
+   否则按住拖会把卡片标题拖成蓝色选区。cursor 只在有鼠标的设备生效，触摸端无副作用。 */
+body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.chips::-webkit-scrollbar{display:none}
+/* 图鉴排序：默认「上架顺序」，和 chips 同一行贴右。flex:0 0 auto 让它永不被 chips 挤掉。
+   箭头自绘（appearance:none + 两个 45° 渐变三角）：Chrome 原生箭头不跟 color，深底上几乎看不见 */
+.sortsel{flex:0 0 auto;max-width:126px;background-color:#1b2735;border:1px solid #2e4055;color:#c7d5e0;border-radius:20px;padding:4px 20px 5px 11px;font:600 11px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer;outline:0;-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#8ba1b6 50%),linear-gradient(135deg,#8ba1b6 50%,transparent 50%);background-position:calc(100% - 11px) 50%,calc(100% - 7px) 50%;background-size:4px 4px,4px 4px;background-repeat:no-repeat}
+.sortsel:active{background-color:#22303f}
+.chip{flex:0 0 auto;background:transparent;border:1px solid #2e4055;color:#8ba1b6;border-radius:20px;padding:4px 11px 5px;font:600 11px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
+.chip.on{background:#1c3f5e;border-color:#3d7fb8;color:#cbe4f7}
+.rarbar{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:0 12px 10px}
+.rar{background:#16202d;border-radius:4px;padding:5px 0 6px;text-align:center;border:0.5px solid transparent;cursor:pointer}
+.rar.on{border-color:#3d7fb8}
+.rar b{display:block;font:800 9.5px/1 "Segoe UI",sans-serif;letter-spacing:.5px;color:#c7d5e0}
+.rar s{display:block;margin-top:3px;font-size:9px;color:#63798d;text-decoration:none;font-variant-numeric:tabular-nums}
+.virt{position:relative;padding:0 12px 12px}
+.virt-inner{position:relative;width:100%}
+/* 窗口化渲染：.virt-inner 只负责撑出总高度（行数 × 行高），真正有节点的 .virt-items
+   用 translateY 平移到「当前窗口起始行」，所以 DOM 里永远只有视口那十来格。 */
+.virt-items{position:absolute;top:0;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;will-change:transform}
+.slotgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 12px}
+.slot{background:#16202d;border-radius:4px;overflow:hidden;position:relative;border:0.5px solid rgba(255,255,255,.06)}
+.slot .art{height:96px;position:relative;overflow:hidden;background:linear-gradient(150deg,#22303f 0%,#151d28 100%)}
+/* 封面层：默认透明，onload 后由 .hasCover 淡入；失败则整块移除、退回 canvas 大光盘 */
+.slot .cov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 42%;opacity:0;transition:opacity .18s ease}
+.slot.hasCover .cov{opacity:1}
+/* 压一层上下暗角：保证左上 UR 角标与右下小盘在亮封面上也看得清 */
+.slot.hasCover .art::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:linear-gradient(180deg,rgba(0,0,0,.30) 0%,rgba(0,0,0,0) 34%,rgba(0,0,0,.34) 100%)}
+.slot .art canvas{display:block}
+.slot .minidisc{position:absolute;right:6px;bottom:6px;z-index:2;width:38px;height:38px;display:none;
+  filter:drop-shadow(0 2px 6px rgba(0,0,0,.72))}
+.slot.hasCover .minidisc{display:block}
+.slot .bigart{position:absolute;left:0;top:0;z-index:0;filter:none}
+.slot .bar{padding:5px 7px 7px;background:#1d2a3a}
+.slot .nm{font:600 11px/1.25 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .p{font:600 10px/1.6 "Segoe UI",sans-serif;color:#beee11;font-variant-numeric:tabular-nums}
+.slot.empty{height:146px;display:flex;align-items:center;justify-content:center;border-style:dashed;color:#4e5d6c;font-size:11.5px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.05)}
+.setrow .lab{font-size:13px}
+.setrow .lab s{display:block;font-size:10.5px;color:#63798d;text-decoration:none;margin-top:2px;line-height:1.5}
+.setrow select,.setrow button{background:#22303f;border:1px solid #2e4055;color:#c7d5e0;border-radius:3px;font:600 12px/1 "Segoe UI","Microsoft YaHei",sans-serif;padding:8px 10px;cursor:pointer}
+#flash{position:absolute;inset:0;pointer-events:none;z-index:60;opacity:0;transition:opacity .5s}
+#flash.go{opacity:1;transition:opacity .07s}
+#flash::after{content:'';position:absolute;left:50%;top:38%;width:230px;height:230px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.85),transparent 68%)}
+#reveal{position:absolute;inset:0;z-index:70;background:#04070b;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:0 26px}
+#reveal.show{display:flex}
+#reveal .rvart{width:272px;height:272px;animation:pop .55s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.55) rotate(-16deg)}to{opacity:1;transform:none}}
+#reveal .rvart canvas{display:block;border-radius:50%}
+#reveal .rvname{font:700 17px/1.35 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;text-align:center;max-width:320px;word-break:break-word}
+#reveal .rvsub{font-size:12px;color:#a6bccf;text-align:center;max-width:330px;line-height:1.6}
+#reveal .rvstar{font:800 13px/1 "Segoe UI",sans-serif;letter-spacing:3px}
+#reveal .close{margin-top:4px;background:#2a3f5a;border:0;color:#dbe6ef;border-radius:3px;padding:10px 30px;font:600 13px/1 "Segoe UI",sans-serif;cursor:pointer}
+/* 结果页：一包多张时用网格铺开（以前只显示最稀有的那 1 张） */
+#reveal .rvhead{font:700 11.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#8fa6ba;letter-spacing:.6px;text-align:center}
+#reveal .rvgrid{display:none;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:336px;max-height:68vh;overflow-y:auto;padding:2px 2px 4px}
+#reveal .rvgrid.show{display:grid}
+.rvc{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;background:linear-gradient(180deg,#1a2532,#131b25);border:1px solid rgba(255,255,255,.07);border-radius:4px;padding:10px 4px 7px;cursor:pointer}
+.rvc:active{background:#22303f}
+.rvc canvas{display:block;border-radius:50%}
+.rvc .n{font:600 10.5px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;color:#c7d5e0;text-align:center;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;min-height:27px}
+.rvc .q{font:700 9px/1 "Segoe UI",sans-serif;letter-spacing:.5px;color:#8fa6ba}
+.rvc .badge{position:absolute;top:3px;right:3px;font:700 8.5px/1 "Segoe UI",sans-serif;padding:2px 4px;border-radius:2px}
+.rvc .badge.new{background:#2f6d3f;color:#ddf5e2}
+.rvc .badge.dup{background:rgba(255,255,255,.09);color:#8fa6ba}
+.rvc .q.UR{color:#ffcc4d}
+.rvc .q.SSR{color:#c08bff}
+.rvc .q.SR{color:#a8c8e0}
+.rvc .q.R{color:#7d8fa0}
+.rvc .q.N{color:#61707f}
+.rvc .q.Q{color:#8d8175}
+/* 离线战报：自动开包的结果页。层级 72 —— 高于 #reveal(70)、低于 #detail(75)，
+   这样战报里点某张卡能打开详情，关掉详情又回到战报。 */
+#report{position:absolute;inset:0;z-index:72;background:#04070b;display:none;flex-direction:column;gap:11px;padding:20px 14px calc(14px + env(safe-area-inset-bottom))}
+#report.show{display:flex}
+#report .rphead{flex:0 0 auto;text-align:center}
+#report .rphead b{display:block;font:700 15px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;letter-spacing:.6px}
+#report .rphead s{display:block;margin-top:3px;font:400 11px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:#8fa6ba;text-decoration:none}
+#report .rpstats{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;padding:0 2px 9px;border-bottom:1px solid rgba(255,255,255,.06)}
+#report .rpstats span{min-width:0;font:400 11px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:#8fa6ba}
+#report .rpstats b{display:block;font:700 16px/1.3 "Segoe UI",sans-serif;color:#beee11;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+#report .rpstats s{grid-column:1/-1;text-decoration:none;padding-top:7px;font:400 10.5px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;color:#6b8095}
+#report .rpgroups{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#report .rpg{flex:0 0 auto;background:#121a24;border:1px solid rgba(255,255,255,.07);border-radius:4px;overflow:hidden}
+#report .rph{width:100%;display:flex;align-items:center;gap:8px;background:none;border:0;padding:9px 11px;font:inherit;color:#c7d5e0;cursor:pointer;text-align:left}
+#report .rph:active{background:#1a2532}
+#report .rph .q{flex:0 0 auto;width:36px;font:800 11px/1 "Segoe UI",sans-serif;letter-spacing:1px}
+#report .rph .c{font:700 12px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#8fa6ba;font-variant-numeric:tabular-nums}
+#report .rph .a{margin-left:auto;display:flex;align-items:center;gap:5px;font:400 10.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#7f95aa}
+#report .rph .a i{font-style:normal;display:inline-block;transition:transform .15s}
+#report .rpg.open .rph .a i{transform:rotate(90deg)}
+#report .rpb{display:none;padding:1px 8px 9px}
+#report .rpg.open .rpb{display:block}
+#report .rpgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#report .rpgrid .rvc{padding:7px 3px 6px;gap:4px}
+#report .rptail{grid-column:1/-1;padding:4px 0 1px;font:400 10.5px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:#7f95aa;text-align:center}
+#report .rpnone{text-align:center;color:#7f95aa;font-size:12px;padding:18px 0;line-height:1.7}
+#report .close{flex:0 0 auto;align-self:center;background:#2a3f5a;border:0;color:#dbe6ef;border-radius:3px;padding:10px 34px;font:600 13px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
+#report .rph .q.UR{color:#ffcc4d}
+#report .rph .q.SSR{color:#c08bff}
+#report .rph .q.SR{color:#a8c8e0}
+#report .rph .q.R{color:#7d8fa0}
+#report .rph .q.N{color:#61707f}
+#report .rph .q.Q{color:#8d8175}
+#autoPack:disabled{opacity:.45}
+#reveal .rvone .rvart{animation:pop .55s cubic-bezier(.2,1.3,.4,1) both}
+/* 稀有度光晕已随抽卡演出一起移除：解捆动画靠盘面材质区分档位，不靠发光字 */#toast{position:absolute;left:50%;bottom:74px;transform:translateX(-50%) translateY(8px);background:rgba(26,36,48,.96);border:1px solid #2e4055;color:#c7d5e0;font-size:12px;padding:9px 14px;border-radius:4px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:110;max-width:320px;text-align:center;line-height:1.5}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- 卡片详情浮层（Steam 暗蓝灰风格，配色对齐 web-demo/detail-demo.html） ---------- */
+#detail{position:absolute;inset:0;z-index:75;background:#16202d;display:none;flex-direction:column;overflow:hidden}
+#detail.show{display:flex}
+/* 从结算抽屉（z-index 100）里点卡时抬到抽屉之上；关掉详情后落回 75。
+   所有卡位共用 openDetail 里的 over-ub 判断，不必逐个传参。 */
+#detail.over-ub{z-index:101}
+.dwrap{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:relative}
+.dwrap::-webkit-scrollbar{display:none}
+.dx{position:absolute;top:10px;right:10px;z-index:6;width:31px;height:31px;border-radius:50%;background:rgba(27,40,56,.85);border:1px solid rgba(255,255,255,.18);color:#c7d5e0;font:400 15px/1 "Segoe UI",sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center}
+/* 主视觉：有封面 170px（盘压在下沿），无封面 216px（盘居中） */
+.dhero{position:relative;height:170px;flex:0 0 auto;background:linear-gradient(180deg,#1b2838 0%,#101a27 100%)}
+.dhero.noCover{height:216px;background:radial-gradient(circle at 50% 46%,#1b2838,#16202d 72%)}
+.dcover{position:absolute;inset:0;background-size:cover;background-position:center 36%;overflow:hidden}
+.dcover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,32,45,.05) 0%,rgba(22,32,45,.5) 58%,#16202d 100%)}
+.ddisc{position:absolute;left:50%;margin-left:-88px;z-index:2;width:176px;height:176px;filter:drop-shadow(0 8px 20px rgba(0,0,0,.72))}
+.ddisc canvas{display:block}
+.dhero .ddisc{bottom:-88px}
+.dhero.noCover .ddisc{bottom:20px}
+.dbody{position:relative;z-index:3;padding:96px 16px 22px;text-align:center}
+.dhero.noCover ~ .dbody{padding-top:16px}
+.dname{font:700 20px/1.32 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;letter-spacing:.2px;word-break:break-word;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.dsub{margin-top:5px;font-size:12px;color:#8f98a0}
+.dbadges{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:12px}
+.dbadge{font:700 10px/1 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.5px;padding:5px 9px 6px;border-radius:3px;background:#2a475e;color:#8f98a0;border:1px solid rgba(255,255,255,.08)}
+.dbadge.hi{background:#1c3f5e;border-color:#3d7fb8;color:#66c0f4}
+.dbadge.ur{background:linear-gradient(135deg,#ffe08a,#f0b429);color:#3a2400;border-color:transparent}
+.dbadge.ssr{background:linear-gradient(135deg,#dcbcff,#a259f7);color:#1a0b2e;border-color:transparent}
+.dbadge.sr{background:linear-gradient(135deg,#d8e6f5,#94b3cf);color:#16232f;border-color:transparent}
+.dbadge.r{background:#3c4d63;color:#cfe0f0;border-color:transparent}
+.dbadge.n{background:#28323f;color:#93a3b5;border-color:transparent}
+.dbadge.q{background:#332d26;color:#a89b8c;border-color:transparent}
+.dtypes{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:center;margin-top:9px}
+.dtypes em{font-style:normal;font:600 10px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#6b7a8a;letter-spacing:.8px}
+.dtype{font:600 10.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;padding:5px 8px 6px;border-radius:3px;background:#20303f;color:#a9c1d6;border:1px solid rgba(255,255,255,.07)}
+.dtype.other{background:#2b2620;color:#a89b8c;border-color:rgba(255,255,255,.05)}
+.dstats{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:16px;background:#2a475e;border-radius:5px;overflow:hidden}
+.dstat{background:#1b2838;padding:10px 12px;text-align:left;min-width:0;cursor:default}
+.dstat.review{cursor:pointer}
+.dstat.review:active{background:#22354a}
+.dstat b{display:block;font:700 13.5px/1.25 "Segoe UI","Microsoft YaHei",sans-serif;color:#c7d5e0;font-variant-numeric:tabular-nums;word-break:break-word}
+.dstat s{display:block;margin-top:3px;font-size:10px;color:#8f98a0;text-decoration:none}
+.dstat.miss b{color:#6b7a8a;font-weight:600}
+.dstat.wide{grid-column:1/-1}
+.dact{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.dbtn{width:100%;border:0;border-radius:3px;padding:12px;font:700 13px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer;letter-spacing:.4px}
+.dbtn.primary{background:#1a9fff;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.dbtn.primary:active{background:#147fd1}
+.dbtn.danger{background:#2a1c1c;color:#e5a0a0;border:1px solid #6b3434}
+.dbtn:disabled{background:#1a2532;color:#556676;box-shadow:none;cursor:default}
+.dhint{margin-top:9px;font-size:10.5px;color:#8f98a0;line-height:1.6}
+.dhint b{color:#c7d5e0;font-weight:600}
+.dappid{margin-top:15px;font-size:10px;color:#6b7a8a;letter-spacing:.6px;font-variant-numeric:tabular-nums}
+
+/* 满位时的「换哪一张」选择层 */
+#dpick{position:absolute;inset:0;z-index:8;background:rgba(4,7,11,.9);display:none;align-items:flex-end}
+#dpick.show{display:flex}
+.dpk{width:100%;max-height:82%;overflow-y:auto;background:#131c26;border-radius:12px 12px 0 0;padding:15px 14px calc(16px + env(safe-area-inset-bottom));scrollbar-width:none}
+.dpk::-webkit-scrollbar{display:none}
+.dpk h3{margin:0 0 4px;font:600 14.5px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff}
+.dpk p{margin:0 0 13px;font-size:11.5px;color:#7f95aa;line-height:1.55}
+.dprow{display:flex;align-items:center;gap:9px;padding:8px;border-radius:5px;background:#0f1822;margin-bottom:7px}
+.dprow .pa{width:42px;height:42px;flex:0 0 auto;border-radius:50%;overflow:hidden}
+.dprow .pa canvas{display:block}
+.dprow .pt{flex:1;min-width:0;text-align:left}
+.dprow .pt b{display:block;font:600 12px/1.25 "Segoe UI","Microsoft YaHei",sans-serif;color:#dbe6ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dprow .pt s{display:block;margin-top:2px;font-size:10.5px;color:#7f95aa;text-decoration:none;font-variant-numeric:tabular-nums}
+.dprow .go{flex:0 0 auto;background:#1c3f5e;border:1px solid #3d7fb8;color:#cbe4f7;border-radius:3px;font:700 11px/1 "Segoe UI","Microsoft YaHei",sans-serif;padding:7px 11px;cursor:pointer}
+.dpk .cancel{width:100%;margin-top:5px;background:#1a2532;border:1px solid #263345;color:#8fa3b6;border-radius:3px;padding:11px;font:600 12.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
+
+/* 鉴赏家档案 + 天赋树浮层：z-index 74（高于离线战报 72、低于卡片详情 75） */
+#curator{position:absolute;inset:0;z-index:74;background:#04070b;display:none;flex-direction:column;gap:0;padding:0 0 calc(8px + env(safe-area-inset-bottom))}
+#curator.show{display:flex}
+#curator .ch{flex:0 0 auto;text-align:center;padding:14px 12px 10px;background:linear-gradient(180deg,#13202e,#0a1119);border-bottom:1px solid rgba(255,255,255,.07)}
+#curator .ch .cbadge{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;border:2px solid #4b8fc4;font:800 17px/1 "Segoe UI",sans-serif;color:#dbe6ef;margin-bottom:7px}
+#curator .ch b{display:block;font:700 15px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff}
+#curator .ch .ctitle{font:600 11px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.5px;margin-top:2px}
+#curator .ch .cexp{font:400 10.5px/1.5 "Segoe UI",sans-serif;color:#8fa6ba;margin-top:6px;font-variant-numeric:tabular-nums}
+#curator .ch .cbar{width:100%;height:4px;background:#26343f;border-radius:2px;overflow:hidden;margin-top:5px}
+#curator .ch .cbar u{display:block;height:100%;width:0;background:#66c0f4;border-radius:2px;text-decoration:none;transition:width .25s}
+#curator .ch .cmul{font:700 11px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;color:#beee11;margin-top:6px}
+#curator .ctabs{flex:0 0 auto;display:flex;border-bottom:1px solid rgba(255,255,255,.07)}
+#curator .ctabs button{flex:1;background:none;border:0;padding:9px 0;font:600 12px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#7f95aa;cursor:pointer;border-bottom:2px solid transparent}
+#curator .ctabs button.on{color:#66c0f4;border-bottom-color:#66c0f4}
+#curator .cbody{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#curator .cbody::-webkit-scrollbar{display:none}
+#curator .tsec{padding:9px 12px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
+#curator .thead{display:flex;align-items:baseline;gap:6px;margin-bottom:6px}
+#curator .thead b{font:700 12.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#dbe6ef}
+#curator .thead span{font:400 10px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#7f95aa}
+#curator .thead em{margin-left:auto;font:400 9.5px/1 "Segoe UI",sans-serif;color:#5b6f83;font-style:normal}
+#curator .tgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+#curator .tg{position:relative;min-width:0;height:30px;border-radius:3px;border:1px solid #26343f;background:#121a24;color:#7f95aa;display:flex;align-items:center;justify-content:center;font:700 9.5px/1 "Segoe UI",sans-serif;cursor:pointer;padding:0 1px;font-variant-numeric:tabular-nums}
+#curator .tg:active{transform:scale(.95)}
+#curator .tg.owned{background:#1c3f5e;border-color:#3d7fb8;color:#cbe4f7}
+#curator .tg.ready{background:#244a2f;border-color:#4a9a5c;color:#c9f0d2}
+#curator .tg.locked{opacity:.55;cursor:default}
+#curator .tg.maxed{background:#3a2f10;border-color:#8a6d1f;color:#f2d97a}
+#curator .cfoot{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px 0;border-top:1px solid rgba(255,255,255,.07)}
+#curator .cfoot .csum{flex:1;font:400 10.5px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;color:#8fa6ba;font-variant-numeric:tabular-nums}
+#curator .cfoot .cclose{background:#2a3f5a;border:0;color:#dbe6ef;border-radius:3px;padding:9px 22px;font:600 12px/1 "Segoe UI",sans-serif;cursor:pointer}
+
+#boot{position:absolute;inset:0;z-index:90;background:#171d25;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-size:12px;color:#7f95aa}
+#boot.off{display:none}
+#boot b{color:#66c0f4;font-weight:600;font-size:13px}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="statusbar">
+    <div class="sb-l"><span id="clock">12:21</span></div>
+    <div class="sb-r">
+      <span class="sig"><i></i><i></i><i></i><i></i></span>
+      <span style="font-size:10.5px">5G</span>
+      <span class="batt"><b>88</b><u></u></span>
+    </div>
+  </div>
+
+  <div class="topbar">
+    <div class="brand">
+      <svg class="steamgl" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="11" fill="#dfe7ee"/>
+        <circle cx="12" cy="12" r="8.1" fill="none" stroke="#171d25" stroke-width="1.5"/>
+        <circle cx="14.6" cy="9.2" r="2.05" fill="#171d25"/>
+        <circle cx="9.1" cy="14.4" r="2.75" fill="#171d25"/>
+        <circle cx="9.1" cy="14.4" r="1.15" fill="#dfe7ee"/>
+        <path d="M11.1 12.6 L14.1 10.4" stroke="#171d25" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <span>STEAM</span>
+    </div>
+    <div class="searchbox">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <circle cx="10.5" cy="10.5" r="6.6"/><path d="M15.3 15.3 L21 21" stroke-linecap="round"/>
+      </svg>
+      <input id="q" placeholder="搜索游戏名" autocomplete="off">
+    </div>
+  </div>
+
+  <div class="navrow">
+    <button id="navOwned">
+      <span class="row"><span class="k">图鉴</span><span class="v" id="ownedPct">0%</span></span>
+      <span class="s" id="ownedCnt">已收 0 款</span>
+    </button>
+    <button id="navLevel">
+      <span class="row"><span class="k">鉴赏家</span><span class="v" id="lvNow">Lv 1</span></span>
+      <span class="lvbar"><u id="lvFill"></u></span>
+    </button>
+    <button id="navWallet">
+      <span class="row"><span class="k">钱包</span><span class="v">(&yen;&nbsp;<b id="coins">0.00</b>)</span></span>
+      <span class="s" id="cps">+0.000 币/秒</span>
+    </button>
+  </div>
+
+  <div class="content" id="content">
+
+    <div class="page on" id="pg-open">
+      <div class="sect"><h2>精选和推荐</h2></div>
+      <div class="hero" id="hero">
+        <canvas id="heroBag"></canvas>
+        <div class="hero-txt">
+          <div class="hero-t" id="heroName">标准包</div>
+          <div class="hero-s" id="heroSub">30 币 · 5 张</div>
+          <div class="hero-n" id="heroNote">全池 · 每张新卡 <b>6</b> 币</div>
+        </div>
+        <div class="hero-cta" id="cta">开启一包</div>
+      </div>
+
+      <div class="sect"><h2>折扣与活动</h2></div>
+      <div class="hscroll" id="packs"></div>
+      <div class="pager" id="pager"><span class="track"><b></b></span></div>
+
+      <div class="sect"><h2>最近获得</h2><button class="act" id="recentAll">查看图鉴</button></div>
+      <div class="grid" id="recent"></div>
+    </div>
+
+    <div class="page" id="pg-col">
+      <div class="colbar">
+        <div class="row">
+          <div class="chips" id="filters"></div>
+          <select class="sortsel" id="sortSel" aria-label="排序方式"></select>
+        </div>
+      </div>
+      <div class="rarbar" id="rarbar"></div>
+      <div class="virt" id="virt"><div class="virt-inner" id="virtInner"></div></div>
+    </div>
+
+    <div class="page" id="pg-slot">
+      <div class="sect"><h2>展示位</h2><span class="act" id="slotCap">—</span></div>
+      <div class="slotgrid" id="slots"></div>
+      <div class="empty" style="padding-top:6px">展示位总价 ÷ 5000 = 币/秒。格子按卡价从高到低排列，空位一律排在最后；新卡比最便宜的一格贵会自动顶掉它。</div>
+    </div>
+
+    <div class="page" id="pg-set">
+      <div class="sect"><h2>设置</h2></div>
+      <div class="setrow">
+        <div class="lab">离线结算用哪个包<s id="autoPackTip">手选。定向包抽干后会回落标准包。</s></div>
+        <select id="autoPack"></select>
+      </div>
+      <div class="setrow">
+        <div class="lab">存档<s id="saveInfo">—</s></div>
+        <button id="saveNow">立即保存</button>
+      </div>
+      <div class="setrow">
+        <div class="lab">运行环境<s id="envInfo">—</s></div>
+      </div>
+      <div class="setrow">
+        <div class="lab">离线封顶<s id="capInfo">8 小时</s></div>
+        <button id="settleNow">领取收益</button>
+      </div>
+      <div class="setrow">
+        <div class="lab">重置<s>清空全部收集，不可撤销</s></div>
+        <button id="resetBtn" style="color:#e58484">清档</button>
+      </div>
+      <div class="empty" style="padding-top:22px" id="verInfo"></div>
+    </div>
+
+  </div>
+
+  <div class="tabbar" id="tabbar">
+    <button class="on" data-tab="open">
+      <svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.6" transform="rotate(45 12 12)"/></svg>
+      <span>开包</span>
+    </button>
+    <button data-tab="col">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="1.6"/><path d="M7 8.8 H17 M7 12.3 H17 M7 15.8 H13" style="fill:none" stroke="#101822" stroke-width="1.7"/></svg>
+      <span>图鉴</span>
+    </button>
+    <button data-tab="curator">
+      <svg viewBox="0 0 24 24"><path d="M12 2.8 L14.66 8.2 L20.6 9.05 L16.3 13.24 L17.32 19.15 L12 16.35 L6.68 19.15 L7.7 13.24 L3.4 9.05 L9.34 8.2 Z"/></svg>
+      <span>鉴赏家</span>
+    </button>
+    <button data-tab="slot">
+      <svg viewBox="0 0 24 24"><path d="M12 2.6 L20.4 6.4 L20.4 12.2 C20.4 17.1 16.8 20.4 12 21.6 C7.2 20.4 3.6 17.1 3.6 12.2 L3.6 6.4 Z"/></svg>
+      <span>展示位</span>
+    </button>
+    <button data-tab="set">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="5.8" width="17" height="1.9" rx=".9"/><rect x="3.5" y="11.1" width="17" height="1.9" rx=".9"/><rect x="3.5" y="16.4" width="17" height="1.9" rx=".9"/></svg>
+      <span>设置</span>
+    </button>
+  </div>
+
+  <div id="flash"></div>
+  <div id="reveal">
+    <div class="rvhead" id="rvhead"></div>
+    <div class="rvgrid" id="rvgrid"></div>
+    <div class="rvart" id="rvart"></div>
+    <div class="rvstar" id="rvstar"></div>
+    <div class="rvname" id="rvname"></div>
+    <div class="rvsub" id="rvsub"></div>
+    <button class="close" id="rvclose">收下</button>
+  </div>
+
+  <div id="report">
+    <div class="rphead"><b>离线战报</b><s id="rpMeta">—</s></div>
+    <div class="rpstats" id="rpStats"></div>
+    <div class="rpgroups" id="rpGroups"></div>
+    <button class="close" id="rpclose">收下</button>
+  </div>
+
+  <div id="curator">
+    <div class="ch">
+      <div class="cbadge" id="cuBadge">Lv1</div>
+      <b id="cuLv">鉴赏家 · Lv 1</b>
+      <div class="ctitle" id="cuTitle">初入库</div>
+      <div class="cexp" id="cuExp">0 / 10 XP</div>
+      <div class="cbar"><u id="cuBar"></u></div>
+      <div class="cmul" id="cuMul">+0% 币获取</div>
+    </div>
+    <div class="ctabs">
+      <button class="on" data-ctab="talent">天赋树</button>
+      <button data-ctab="about">成长路线</button>
+    </div>
+    <div class="cbody" id="cuBody"></div>
+    <div class="cfoot">
+      <span class="csum" id="cuSum">已投入 0 币</span>
+      <button class="cclose" id="cuClose">关闭</button>
+    </div>
+  </div>
+
+  <div id="detail">
+    <div class="dwrap" id="dwrap">
+      <div class="dhero" id="dhero">
+        <div class="dcover" id="dcover"></div>
+        <div class="ddisc"><canvas id="ddiscCv"></canvas></div>
+      </div>
+      <div class="dbody">
+        <div class="dname" id="dname">—</div>
+        <div class="dsub" id="dsub"></div>
+        <div class="dbadges" id="dbadges"></div>
+        <div class="dtypes" id="dtypes"></div>
+        <div class="dstats" id="dstats"></div>
+        <div class="dact">
+          <button class="dbtn primary" id="dactBtn">放入展示位</button>
+        </div>
+        <div class="dhint" id="dhint"></div>
+        <div class="dappid" id="dappid"></div>
+      </div>
+    </div>
+    <button class="dx" id="dclose">✕</button>
+    <div id="dpick">
+      <div class="dpk">
+        <h3>展示位已满</h3>
+        <p id="dpkNote">选一张移出，这张会放进去。移出的卡仍在你图鉴里，只是不再计产能。</p>
+        <div id="dpkList"></div>
+        <button class="cancel" id="dpkCancel">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="boot"><b>正在加载卡池</b><span id="bootMsg">meta → core</span></div>
+
+</div>
+
+<script src="data/cn_bit.js"></script>
+<script src="data/pack_runtime.js"></script>
+<script src="js/pool.js"></script>
+<script src="js/bitmap.js"></script>
+<script src="js/packs.js"></script>
+<script src="js/talents.js"></script>
+<script src="js/economy.js"></script>
+<script src="js/save.js"></script>
+<script src="js/disc.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/unbind.js"></script>
+</body>
+</html>

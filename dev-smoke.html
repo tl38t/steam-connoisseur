@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>地基冒烟</title>
+<style>
+  body { background:#0f1116; color:#c9d1d9; font:13px/1.55 ui-monospace,Menlo,Consolas,monospace; padding:16px; }
+  h1 { font-size:15px; color:#58a6ff; margin:0 0 10px; }
+  pre { white-space:pre-wrap; word-break:break-all; background:#161b22; border:1px solid #30363d; border-radius:6px; padding:12px; }
+  .ok { color:#3fb950; } .bad { color:#f85149; } .dim { color:#8b949e; }
+</style>
+</head>
+<body>
+<h1>地基冒烟：pool / bitmap / packs / economy / save</h1>
+<pre id="out">running…</pre>
+<script src="js/pool.js"></script>
+<script src="js/bitmap.js"></script>
+<script src="js/packs.js"></script>
+<script src="js/economy.js"></script>
+<script src="js/save.js"></script>
+<script>
+(function () {
+  'use strict';
+  const out = document.getElementById('out');
+  const lines = [];
+  const log = (s) => { lines.push(s); out.textContent = lines.join('\n'); };
+  const t0 = () => performance.now();
+  const dur = (a) => (performance.now() - a).toFixed(1) + 'ms';
+
+  function fatal(e) {
+    log('<span class="bad">✗ 崩了：' + (e && e.message ? e.message : e) + '</span>');
+    log('<span class="dim">' + (e && e.stack ? e.stack.split('\n').slice(0, 6).join('\n') : '') + '</span>');
+    document.title = 'FAIL';
+    window.__SMOKE__ = { ok: false, error: String(e && e.message || e) };
+  }
+
+  async function run() {
+    const SC = window.SC;
+    log('<span class="dim">环境：CompressionStream=' + (typeof CompressionStream) +
+      '  fetch=' + (typeof fetch) + '  btoa=' + (typeof btoa) + '</span>');
+
+    // 1. 加载
+    let a = t0();
+    await SC.pool.load();
+    log('<span class="ok">✓</span> core 加载 ' + dur(a) + '  N=' + SC.pool.count());
+
+    a = t0();
+    await SC.pool.loadNames();
+    log('<span class="ok">✓</span> 名字段 ' + dur(a) + '  样例=' + JSON.stringify(SC.pool.nameAt(0)));
+
+    a = t0();
+    await SC.pool.loadImg();
+    log('<span class="ok">✓</span> 封面段 ' + dur(a) + '  样例=' + SC.pool.imgUrlAt(SC.pool.byRarity()[5][0]));
+
+    const st = SC.pool.stats();
+    log('<span class="dim">  稀有度 ' + JSON.stringify(st.byRarity) + '</span>');
+
+    // 2. 开局
+    a = t0();
+    SC.eco.attach();
+    SC.eco.seedStarters();
+    const d = SC.eco.debug();
+    log('<span class="ok">✓</span> 开局 ' + dur(a) + '  收 ' + d.ownedCount + ' 位数 ' + d.slotCount +
+      ' 产能 ' + d.coinsPerSec.toFixed(5) + ' 币/秒 → 一包 ' + (SC.eco.secondsPerPack(30) / 60).toFixed(1) + ' 分钟');
+
+    // 3. 开包
+    SC.eco.state().coins = 300000;
+    a = t0();
+    const r = SC.eco.openBatch(SC.packs.PACKS.standard, 10000);
+    log('<span class="ok">✓</span> 1 万包 ' + dur(a) + '  ' + r.newCount + ' 新 / ' + r.dupCount + ' 重复  位数 ' +
+      SC.eco.debug().slotCount + '  产能 ¥' + (SC.eco.slotSum() / 100).toFixed(0));
+
+    // 4. 存档
+    a = t0();
+    const raw = await SC.save.encode(SC.eco.snapshot());
+    const encMs = dur(a);
+    log('<span class="ok">✓</span> 编码 ' + encMs + '  ' + (raw.length / 1024).toFixed(1) + 'KB  前缀 ' + raw.slice(0, 4));
+
+    a = t0();
+    const dec = await SC.save.decode(raw);
+    log('<span class="ok">✓</span> 解码 ' + dur(a) + '  state=' + dec.state +
+      '  位图 ' + (dec.data ? dec.data.owned.length : 0) + ' 字节');
+
+    // 5. 真正写进 localStorage 再读回来
+    SC.save.configure({ key: 'smoke_key', mirrorKey: 'smoke_key_bak', autosaveMs: 9999999 });
+    a = t0();
+    await SC.save.saveNow();
+    const wr = SC.save.lastResult();
+    log('<span class="ok">✓</span> 写 localStorage ' + dur(a) + '  ' + wr.bytes + ' bytes  ok=' + wr.ok);
+
+    a = t0();
+    const back = await SC.save.load();
+    log('<span class="ok">✓</span> 读 localStorage ' + dur(a) + '  state=' + back.state + ' source=' + back.source);
+    try { localStorage.removeItem('smoke_key'); localStorage.removeItem('smoke_key_bak'); } catch (e) {}
+
+    // 6. 离线
+    SC.eco.reset();
+    SC.eco.state().coins = 0;
+    SC.eco.state().last = Date.now() - 8 * 3600 * 1000;
+    a = t0();
+    const off = await SC.eco.settleOfflineAuto(Date.now(), { packId: 'standard', budgetMs: 8 });
+    log('<span class="ok">✓</span> 离线 8h 自动开包 ' + dur(a) + '  ' + off.packs + ' 包  ' + off.newCount + ' 新卡');
+
+    const verdict = {
+      ok: true,
+      coreMs: +dur(0),  // 占位，真实值见上面日志
+      N: SC.pool.count(),
+      byRarity: SC.pool.stats().byRarity,
+      stamp: Date.now(),
+    };
+    window.__SMOKE__ = verdict;
+    document.title = 'OK';
+    log('\n<span class="ok">■ 全部通过</span>');
+  }
+
+  run().catch(fatal);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# 内部工程数据，不进公开仓库
+.workbuddy/
+
+# 明文数据段：运行时只加载 .js 形态（见 js/pool.js 顶部注释），
+# .json / .txt 是给 Node 侧工具和人工排查用的，公开仓库不需要，省 20MB+
+data/*.json
+data/*.txt
+data/pool_v*.json
+data/pack_bits.bin.gz
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+*.log
