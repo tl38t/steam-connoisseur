@@ -88,6 +88,16 @@
   /* 里程碑奖励：名人包（免费 UR 单抽）按收集里程碑发放 */
   const LEGEND_GRANTS = [500, 2000, 8000, 30000, 100000, 200000];
 
+  const COLLECTION_MILESTONES = [
+    { id: '1', percent: 1, rewards: { standard: 5 } },
+    { id: '5', percent: 5, rewards: { standard: 10 } },
+    { id: '10', percent: 10, rewards: { bulk: 10 } },
+    { id: '20', percent: 20, rewards: { r: 10 } },
+    { id: '40', percent: 40, rewards: { sr: 10 } },
+    { id: '70', percent: 70, rewards: { rare: 10 } },
+    { id: '100', percent: 100, rewards: { newcard: 5, super: 5 } },
+  ];
+
   /* 【自动开包是后期功能】前期玩家必须自己一个个开，先看懂「开出来的都是什么」，
    * 否则离线一觉醒来看见图鉴凭空多几百款、钱包少一大截，只会觉得莫名其妙。
    * 门槛与 R 包解锁点一致（8000 款）：那时候玩家已经有稳定产能、也理解了六档包的差别。 */
@@ -137,6 +147,7 @@
       autoPack: 'standard',    // 离线自动开这个包；null = 不自动
       legendLeft: 0,
       legendClaimed: [],
+      milestoneClaimed: [],
       xp: 0,
       giftLv: 1,
       talents: T().freshTalents(),
@@ -417,6 +428,24 @@
     buf[slot] = idx;
   }
 
+  /* 必得包：一次选出 5 张尚未收集的不同游戏；不足 5 张时返回 0，不扣币也不消耗库存。 */
+  function drawNewOnly(cand, rnd, out) {
+    const available = [];
+    for (let r = 0; r < 6; r++) {
+      const arr = cand.byR[r];
+      for (let j = 0; j < arr.length; j++) if (!BMAPI.has(owned, arr[j])) available.push(arr[j]);
+    }
+    if (available.length < 5) return 0;
+    for (let k = 0; k < 5; k++) {
+      const j = k + Math.floor(rnd() * (available.length - k));
+      const tmp = available[k];
+      available[k] = available[j];
+      available[j] = tmp;
+      out[k] = available[k];
+    }
+    return 5;
+  }
+
   function openBatch(pack, times, opts) {
     const o = opts || {};
     const budgetMs = o.budgetMs || 0;
@@ -441,15 +470,20 @@
 
     while (k < want && (free || state.coins >= price)) {
       if (budgetMs && (k & 255) === 0 && Date.now() - t0 > budgetMs) break;
+      let got = 0;
+      if (pack.newOnly) {
+        got = drawNewOnly(cand, rnd, drawBuf);
+        if (got < pack.cards) { res.exhausted = true; break; }
+      }
       k++;
       if (!free) {
         state.coins -= price;
         res.spent += price;
       }
-      const got = PK.drawPack(pack, cand, rnd, drawBuf);
+      if (!pack.newOnly) got = PK.drawPack(pack, cand, rnd, drawBuf);
       /* 新存档的第一包：第 5 张（下标 4）固定《影之刃零》；包不足 5 张就放最后一张。
        * 带保底的包（中文/稀有/名人）不参与，否则替换掉末位会破坏保底承诺。 */
-      if (state.stats.packs === 0 && k === 1 && got > 0 && pack.guarantee == null) {
+      if (state.stats.packs === 0 && k === 1 && got > 0 && !pack.newOnly && pack.guarantee == null) {
         forceSlot(drawBuf, got, Math.min(4, got - 1), phantomIndex());
       }
       res.packs++; res.cards += got;
@@ -576,11 +610,45 @@
     let n = 0;
     for (const m of LEGEND_GRANTS) {
       if (ownedCount >= m && state.legendClaimed.indexOf(m) < 0) {
-        state.legendClaimed.push(m); state.legendLeft++; n++;
+        state.legendClaimed.push(m); n++;
       }
     }
-    if (n) touch();
+    if (n) {
+      state.packInventory.legend = inventoryCount('legend') + n;
+      touch();
+    }
     return n;
+  }
+
+  function collectionMilestones() {
+    const total = POOL ? POOL.count() : 0;
+    const currentPercent = total ? ownedCount / total * 100 : 0;
+    const claimed = state.milestoneClaimed || [];
+    return COLLECTION_MILESTONES.map((m) => ({
+      id: m.id,
+      percent: m.percent,
+      rewards: Object.assign({}, m.rewards),
+      currentPercent,
+      unlocked: currentPercent + 1e-10 >= m.percent,
+      claimed: claimed.indexOf(m.id) >= 0,
+    }));
+  }
+
+  function claimCollectionMilestone(id) {
+    const m = COLLECTION_MILESTONES.find((x) => x.id === String(id));
+    if (!m) return { ok: false, reason: 'missing' };
+    if ((state.milestoneClaimed || []).indexOf(m.id) >= 0) return { ok: false, reason: 'claimed' };
+    const total = POOL.count();
+    if (!total || ownedCount / total * 100 + 1e-10 < m.percent) return { ok: false, reason: 'locked' };
+    for (const id in m.rewards) {
+      const n = m.rewards[id];
+      if (!PK.PACKS[id] || n <= 0) continue;
+      state.packInventory[id] = inventoryCount(id) + n;
+    }
+    state.milestoneClaimed = state.milestoneClaimed || [];
+    state.milestoneClaimed.push(m.id);
+    touch();
+    return { ok: true, rewards: Object.assign({}, m.rewards) };
   }
 
   /* ---------- 展示位手动补漏 ---------- */
@@ -821,6 +889,7 @@
       autoPack: state.autoPack,
       legendLeft: state.legendLeft,
       legendClaimed: state.legendClaimed.slice(),
+      milestoneClaimed: (state.milestoneClaimed || []).slice(),
       xp: Math.round(xp),
       giftLv,
       talents: T().normalizeTalents(state.talents),
@@ -851,12 +920,16 @@
     state.bought = snap.bought || {};
     /* bought 是历史开包统计，旧档没有库存字段，不能把它误认成未开启的库存包。 */
     state.packInventory = Object.assign({}, snap.packInventory || {});
+    /* 老版本里程碑名人包只记在 legendLeft，转成真正可开的库存。 */
+    const legacyLegend = Math.max(0, Math.floor(snap.legendLeft || 0));
+    if (legacyLegend) state.packInventory.legend = inventoryCount('legend') + legacyLegend;
     state.pendingGifts = Object.assign({}, snap.pendingGifts || {});
     state.giftSystemVersion = 1;
     state.seenPacks = snap.seenPacks || ['standard'];
     state.autoPack = snap.autoPack !== undefined ? snap.autoPack : 'standard';
-    state.legendLeft = snap.legendLeft || 0;
+    state.legendLeft = 0;
     state.legendClaimed = snap.legendClaimed || [];
+    state.milestoneClaimed = (snap.milestoneClaimed || []).map(String);
     state.talents = T().normalizeTalents(snap.talents);
     /* 旧档没有 xp 字段：按当前稀有度计数补算一次新卡 XP（重复卡无从追溯，只能从 0 起）。
      * 不静默塞一个高等级 —— 那会让礼盒在第一次读档时连锁发放几十包，玩家莫名其妙。 */
@@ -974,7 +1047,7 @@
   window.SC = window.SC || {};
   window.SC.eco = {
     SAVE_KEY, SAVE_VERSION, SLOT_MILESTONES, OFFLINE_BASE_H, OFFLINE_MAX_H, OFFLINE_MILESTONES, LEGEND_GRANTS,
-    AUTO_UNLOCK_OWNED, autoUnlocked,
+    AUTO_UNLOCK_OWNED, autoUnlocked, COLLECTION_MILESTONES,
     setOutputDiv, outputDiv,
     attach, reset, seedStarters,
     slotsFor, nextSlotAt, offlineCapSec, offlineCapHours, levelInfo,
@@ -983,6 +1056,7 @@
     placeCard, removeSlot, slotPriceAt,
     openBatch, openStockPack, openUntilBroke, optimizeSlots, growSlotsIfNeeded,
     inventoryCount, packInventory, pendingGiftCounts, claimLevelGifts,
+    collectionMilestones, claimCollectionMilestone,
     settleOffline, settleOfflineAuto, creditOnline,
     talentInfo, buyTalent, onTalentChange,
     snapshot, restore, hasOwned, ownedBm: () => owned, ownedCount: () => ownedCount,
