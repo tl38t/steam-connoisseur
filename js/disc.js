@@ -33,6 +33,89 @@
     { t: 5, inner: '#ffeba6', outer: '#b8890c', iri: .30, hub: '#7d5f10', scratch: .10, txt: 'rgba(58,40,0,.80)', screen: false, tint: '#f0b429' },        // UR
   ];
 
+  /* 每个游戏取「类型包」里最具体的一类作光盘角标；8 组色相沿用类型包配色。 */
+  const TYPE_MARK = {
+    t0:'放', t1:'经', t2:'城', t3:'农', t4:'工',
+    t5:'塔', t6:'4', t7:'棋', t8:'即', t9:'鸽',
+    t10:'2', t11:'3', t12:'银', t13:'射', t14:'弹',
+    t15:'兵', t16:'斗', t17:'刷', t18:'潜', t19:'C',
+    t20:'J', t21:'M', t22:'卡', t23:'谜', t24:'视',
+    t25:'点', t26:'开', t27:'生', t28:'恐', t29:'星',
+    t30:'幻', t31:'史', t32:'竞', t33:'体', t34:'音',
+    t35:'合', t36:'对', t37:'聚', t38:'V', t39:'学',
+  };
+  const TYPE_HUE = {
+    '建设经营': 120, '策略': 200, '动作': 350, '角色扮演': 272,
+    '卡牌解谜叙事': 40, '题材世界': 300, '驾驶体育音乐': 178, '社交介质': 18,
+  };
+  const TYPE_META = Object.create(null);
+  const TYPE_DATA = window.__TYPE_PACKS__;
+  if (TYPE_DATA && TYPE_DATA.meta) {
+    for (const m of TYPE_DATA.meta) TYPE_META[m.id] = m;
+  }
+  const GAME_TYPE_CACHE = Object.create(null);
+
+  function typeBadgeInfo(id) {
+    const m = TYPE_META[id];
+    if (!m) return null;
+    return {
+      id: m.id,
+      name: m.name,
+      mark: TYPE_MARK[m.id] || m.name.charAt(0),
+      hue: TYPE_HUE[m.group] === undefined ? 205 : TYPE_HUE[m.group],
+    };
+  }
+
+  function primaryTypeBadge(i) {
+    const key = String(i);
+    if (Object.prototype.hasOwnProperty.call(GAME_TYPE_CACHE, key)) return GAME_TYPE_CACHE[key];
+    let badge = null;
+    const packs = window.SC && window.SC.packs;
+    if (packs && typeof packs.typesOf === 'function') {
+      const types = packs.typesOf(i);
+      if (types && types.length) badge = typeBadgeInfo(types[0].id);
+    }
+    GAME_TYPE_CACHE[key] = badge;
+    return badge;
+  }
+
+  /* 小型八角珐琅牌：同一套标记用于光盘和类型包。 */
+  function drawTypeBadge(ctx, x, y, size, info) {
+    if (!ctx || !info || size < 10) return;
+    const r = size * 0.5;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.58)';
+    ctx.shadowBlur = size * 0.18;
+    ctx.shadowOffsetY = size * 0.05;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / 4;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'hsl(' + info.hue + ',58%,22%)';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.lineWidth = Math.max(0.8, size * 0.065);
+    ctx.strokeStyle = 'hsl(' + info.hue + ',82%,76%)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.34, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(0.55, size * 0.035);
+    ctx.strokeStyle = 'hsla(' + info.hue + ',90%,82%,.42)';
+    ctx.stroke();
+    ctx.fillStyle = '#fff8e8';
+    ctx.font = '800 ' + Math.max(6, size * 0.47) + 'px "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(info.mark, x, y + size * 0.015, size * 0.70);
+    ctx.restore();
+  }
+
   /* ---------- 贴图层 ---------- */
   const SKIN = { src: null, imgs: {}, ready: false, cbs: [] };
 
@@ -227,11 +310,15 @@
     ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1.2; ctx.stroke();
   }
 
-  function drawDiscAt(ctx, cx, cy, R, seed, name, media, rnd, showName) {
+  function drawDiscAt(ctx, cx, cy, R, seed, name, media, rnd, showName, typeBadge) {
     const img = SKIN.ready ? skinImg(media.t) : null;
     if (img) drawSkinBody(ctx, cx, cy, R, img, media);
     else drawProcBody(ctx, cx, cy, R, seed, rnd, media);
     finishDisc(ctx, cx, cy, R, name, media, showName);
+    if (typeBadge && R >= 22) {
+      const size = Math.max(12, Math.min(24, R * 0.42));
+      drawTypeBadge(ctx, cx + R * 0.70, cy - R * 0.70, size, typeBadge);
+    }
   }
 
   function dpr() { return Math.min(2, window.devicePixelRatio || 1); }
@@ -252,8 +339,10 @@
     const seed = P().appidAt(i);
     const rnd = mulberry32(seed);
     drawBackdrop(ctx, w, h, seed, rnd);
+    const typeBadge = primaryTypeBadge(i);
+    cv.title = typeBadge ? typeBadge.name + ' 类型' : '';
     drawDiscAt(ctx, dx == null ? w / 2 : dx, dy == null ? h / 2 : dy,
-      discR, seed, nameOf(i), MEDIA[P().rarityAt(i)], rnd, showName);
+      discR, seed, nameOf(i), MEDIA[P().rarityAt(i)], rnd, showName, typeBadge);
   }
 
   /* 独立光盘（揭示层 / 详情页主视觉用） */
@@ -266,12 +355,15 @@
     ctx.setTransform(D, 0, 0, D, 0, 0);
     ctx.clearRect(0, 0, S, S);
     const seed = P().appidAt(i);
-    drawDiscAt(ctx, S / 2, S / 2, R, seed, nameOf(i), MEDIA[P().rarityAt(i)], mulberry32(seed), showName);
+    const typeBadge = primaryTypeBadge(i);
+    cv.title = typeBadge ? typeBadge.name + ' 类型' : '';
+    drawDiscAt(ctx, S / 2, S / 2, R, seed, nameOf(i), MEDIA[P().rarityAt(i)], mulberry32(seed), showName, typeBadge);
   }
 
   window.SC = window.SC || {};
   window.SC.disc = {
     MEDIA, drawDiscAt, drawBackdrop, paintArt, paintSoloDisc, nameOf,
+    typeBadgeInfo, primaryTypeBadge, drawTypeBadge,
     setSkin, onSkinChange, skinReady: () => SKIN.ready,
   };
 })();

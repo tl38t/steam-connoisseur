@@ -432,6 +432,17 @@
 
     ctx.restore();
 
+    const typeBadge = DISC.typeBadgeInfo(id);
+    if (typeBadge) {
+      const badgeSize = Math.max(18, Math.min(24, W * 0.25));
+      DISC.drawTypeBadge(ctx, W - badgeSize * 0.62, badgeSize * 0.64, badgeSize, typeBadge);
+      cv.title = typeBadge.name + ' 类型包';
+      cv.setAttribute('aria-label', typeBadge.name + ' 类型包');
+    } else {
+      cv.removeAttribute('title');
+      cv.removeAttribute('aria-label');
+    }
+
     /* 7. 外描边 */
     bag();
     ctx.lineWidth = Math.max(1, W * 0.009);
