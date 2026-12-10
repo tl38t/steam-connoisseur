@@ -98,6 +98,62 @@
     { id: '100', percent: 100, rewards: { newcard: 5, super: 5 } },
   ];
 
+  const SPECIAL_MILESTONES = [
+    {
+      id: 'bread-surgery', title: '主刀医生，面包患者',
+      description: '把手术台、面包和八爪鱼都收进图鉴。',
+      games: [
+        { appid: 233720, name: 'Surgeon Simulator' },
+        { appid: 327890, name: 'I Am Bread' },
+        { appid: 224480, name: 'Octodad: Dadliest Catch' },
+      ],
+      talentPoints: 5,
+    },
+    {
+      id: 'rage-jump', title: '再跳一次就通关',
+      description: '这三款游戏都说“再来一次”，这次也一样。',
+      games: [
+        { appid: 240720, name: 'Getting Over It with Bennett Foddy' },
+        { appid: 1061090, name: 'Jump King' },
+        { appid: 688130, name: 'Pogostuck: Rage With Your Friends' },
+      ],
+      talentPoints: 5,
+    },
+    {
+      id: 'after-work', title: '下班继续打卡',
+      description: '白天上班，晚上洗地、装修、割草。',
+      games: [
+        { appid: 613100, name: 'House Flipper' },
+        { appid: 1290000, name: 'PowerWash Simulator' },
+        { appid: 1480560, name: 'Lawn Mowing Simulator' },
+      ],
+      talentPoints: 5,
+    },
+    {
+      id: 'team-building', title: '团建：回来的人要报数',
+      description: '开会找内鬼，出门找同事，最后确认谁还活着。',
+      games: [
+        { appid: 945360, name: 'Among Us' },
+        { appid: 1568590, name: 'Goose Goose Duck' },
+        { appid: 1966720, name: 'Lethal Company' },
+      ],
+      talentPoints: 5,
+    },
+  ];
+
+  const MISC_MILESTONES = {
+    packs: {
+      name: '累计开包',
+      thresholds: [10, 50, 100, 500, 2000, 10000, 50000],
+      talentPoints: [1, 2, 3, 5, 10, 20, 50],
+    },
+    duplicates: {
+      name: '重复卡',
+      thresholds: [100, 500, 2000, 10000, 50000, 200000, 500000],
+      talentPoints: [1, 2, 3, 5, 10, 20, 50],
+    },
+  };
+
   /* 【自动开包是后期功能】前期玩家必须自己一个个开，先看懂「开出来的都是什么」，
    * 否则离线一觉醒来看见图鉴凭空多几百款、钱包少一大截，只会觉得莫名其妙。
    * 门槛与 R 包解锁点一致（8000 款）：那时候玩家已经有稳定产能、也理解了六档包的差别。 */
@@ -135,6 +191,7 @@
       poolCount: POOL ? POOL.count() : 0,
       appidHash: POOL ? POOL.appidHash() : '',
       coins: 90,               // 开局送 3 包
+      talentPoints: 0,          // 鉴赏点：由特殊/杂项里程碑奖励
       last: Date.now(),
       placed: [],
       recent: [],
@@ -716,6 +773,84 @@
     touch();
     return { ok: true, rewards: Object.assign({}, m.rewards) };
   }
+
+  function specialMilestones() {
+    const claimed = state.milestoneClaimed || [];
+    return SPECIAL_MILESTONES.map((base) => {
+      const games = base.games.map((game) => {
+        const index = POOL.idxOfAppid(game.appid);
+        return Object.assign({}, game, {
+          index,
+          available: index >= 0,
+          owned: index >= 0 && hasOwned(index),
+        });
+      });
+      const available = games.every((game) => game.available);
+      return {
+        id: 'special:' + base.id,
+        title: base.title,
+        description: base.description,
+        games,
+        talentPoints: base.talentPoints,
+        available,
+        unlocked: available && games.every((game) => game.owned),
+        claimed: claimed.indexOf('special:' + base.id) >= 0,
+      };
+    });
+  }
+
+  function claimSpecialMilestone(id) {
+    const key = String(id);
+    const m = specialMilestones().find((x) => x.id === key);
+    if (!m) return { ok: false, reason: 'missing' };
+    if (m.claimed) return { ok: false, reason: 'claimed' };
+    if (!m.unlocked) return { ok: false, reason: 'locked' };
+    state.talentPoints = (state.talentPoints || 0) + m.talentPoints;
+    state.milestoneClaimed = state.milestoneClaimed || [];
+    state.milestoneClaimed.push(m.id);
+    touch();
+    return { ok: true, talentPoints: m.talentPoints };
+  }
+
+  function miscMilestones(track) {
+    const key = String(track || '');
+    const def = MISC_MILESTONES[key];
+    if (!def) return [];
+    const currentCount = key === 'packs' ? (state.stats.packs || 0) : (state.stats.dup || 0);
+    const claimed = state.milestoneClaimed || [];
+    return def.thresholds.map((threshold, index) => {
+      const id = 'misc:' + key + ':' + threshold;
+      return {
+        id,
+        track: key,
+        trackName: def.name,
+        thresholdCount: threshold,
+        currentCount,
+        totalCount: threshold,
+        label: threshold >= 1000000 ? (threshold / 1000000) + 'M'
+          : threshold >= 1000 ? (threshold / 1000) + 'k' : String(threshold),
+        talentPoints: def.talentPoints[index],
+        unlocked: currentCount >= threshold,
+        claimed: claimed.indexOf(id) >= 0,
+      };
+    });
+  }
+
+  function claimMiscMilestone(id) {
+    const key = String(id);
+    const match = /^misc:(packs|duplicates):(\d+)$/.exec(key);
+    if (!match) return { ok: false, reason: 'missing' };
+    const m = miscMilestones(match[1]).find((x) => x.id === key);
+    if (!m) return { ok: false, reason: 'missing' };
+    if (m.claimed) return { ok: false, reason: 'claimed' };
+    if (!m.unlocked) return { ok: false, reason: 'locked' };
+    state.talentPoints = (state.talentPoints || 0) + m.talentPoints;
+    state.milestoneClaimed = state.milestoneClaimed || [];
+    state.milestoneClaimed.push(m.id);
+    touch();
+    return { ok: true, talentPoints: m.talentPoints };
+  }
+
   /* ---------- 展示位手动补漏 ---------- */
   function optimizeSlots() {
     const n = Math.max(slotsFor(ownedCount), placed.length);
@@ -941,6 +1076,7 @@
       poolCount: state.poolCount,
       appidHash: state.appidHash,
       coins: Math.round(state.coins * 100) / 100,
+      talentPoints: Math.max(0, Math.floor(state.talentPoints || 0)),
       last: state.last,
       owned: owned,                    // Uint8Array，save.js 转 base64
       placed: placed.slice(),
@@ -978,6 +1114,7 @@
     for (let t = 5; t >= 0; t--) if (rarityCnt[t] > 0) { bestRarity = t; break; }
 
     state.coins = snap.coins || 0;
+    state.talentPoints = Math.max(0, Math.floor(snap.talentPoints || 0));
     state.last = snap.last || Date.now();
     state.poolCount = snap.poolCount;
     state.appidHash = snap.appidHash;
@@ -1056,7 +1193,7 @@
     if (maxed) reason = 'max';
     else if (myLv < gate) reason = 'level';
     else if (pre) reason = 'prereq';
-    else if (state.coins < cost) reason = 'coins';
+    else if (state.talentPoints < cost) reason = 'points';
     return {
       id, name: b.name, desc: b.desc, kind: b.kind,
       lv, max: b.levels, cost, gate, myLv, prereq: pre, reason,
@@ -1068,7 +1205,7 @@
     const info = talentInfo(id);
     if (!info) return { ok: false, reason: 'unknown' };
     if (info.reason) return { ok: false, reason: info.reason, info };
-    state.coins -= info.cost;
+    state.talentPoints -= info.cost;
     const b = T().byId(id);
     if (b.kind === 'bargain') {
       state.talents.bargain[b.packId] = info.lv + 1;
@@ -1103,7 +1240,7 @@
   }
   function debug() {
     return {
-      ownedCount, coins: state.coins, slotCount, placedCount: placed.filter((x) => x != null).length,
+      ownedCount, coins: state.coins, talentPoints: state.talentPoints || 0, slotCount, placedCount: placed.filter((x) => x != null).length,
       slotSum, coinsPerSec: coinsPerSec(), bestRarity, rarityCnt: rarityCnt.slice(),
       nextSlotAt: nextSlotThreshold, offlineCapH: offlineCapHours(),
     };
@@ -1122,6 +1259,7 @@
     openBatch, openStockPack, openUntilBroke, optimizeSlots, growSlotsIfNeeded,
     inventoryCount, packInventory, pendingGiftCounts, claimLevelGifts,
     collectionMilestones, claimCollectionMilestone,
+    specialMilestones, claimSpecialMilestone, miscMilestones, claimMiscMilestone,
     settleOffline, settleOfflineAuto, creditOnline,
     talentInfo, buyTalent, onTalentChange,
     snapshot, restore, hasOwned, ownedBm: () => owned, ownedCount: () => ownedCount,
