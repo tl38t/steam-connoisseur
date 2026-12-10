@@ -192,6 +192,25 @@
   const PACK_LABEL = {
     standard: '', bulk: '', bulk20: '', cjk: '中文名', r: 'R+', sr: 'SR+', rare: 'SSR+',
   };
+  /* 商店与自动开包共用顺序。未单列的奖励包跟在名人包后；
+   * 动态类型包保留注册时的相对顺序，统一排在最后。 */
+  const PACK_ORDER = {
+    standard: 0, bulk: 1, bulk20: 2, legend: 3, newcard: 4, super: 5,
+    rare: 6, sr: 7, r: 8, cn: 9, cjk: 10,
+  };
+  function sortPackList(list, inventory) {
+    const originalOrder = new Map(list.map((p, i) => [p.id, i]));
+    return list.sort((a, b) => {
+      if (inventory) {
+        const stockA = (inventory[a.id] || 0) > 0 ? 0 : 1;
+        const stockB = (inventory[b.id] || 0) > 0 ? 0 : 1;
+        if (stockA !== stockB) return stockA - stockB;
+      }
+      const rankA = PACK_ORDER[a.id] === undefined ? 100 : PACK_ORDER[a.id];
+      const rankB = PACK_ORDER[b.id] === undefined ? 100 : PACK_ORDER[b.id];
+      return rankA - rankB || originalOrder.get(a.id) - originalOrder.get(b.id);
+    });
+  }
   /* 类型包：副标题显示分组；色相按分组给，8 组横滑时一眼能分辨。 */
   const TYPE_HUE = {
     '建设经营': 120, '策略': 200, '动作': 350, '角色扮演': 272,
@@ -252,8 +271,7 @@
     const list = PK.packsFor(owned).filter((p) => p.id !== 'legend' && (p.unlocked || (inventory[p.id] || 0) > 0));
     if ((inventory.legend || 0) > 0) list.push(PK.PACKS.legend);
     for (const id of ['newcard', 'super']) if ((inventory[id] || 0) > 0) list.push(PK.PACKS[id]);
-    /* 有库存包排在前面；相同库存状态保留原货架顺序。 */
-    list.sort((a, b) => Number((inventory[b.id] || 0) > 0) - Number((inventory[a.id] || 0) > 0));
+    sortPackList(list, inventory);
     /* 存档里可能停在一个此刻不可见且没有库存的包，回落到标准包。 */
     if (!list.some((p) => p.id === st.packId)) st.packId = 'standard';
     const key = st.packId + '|' + list.map((p) => p.id + ':' + packPrice(p) + ':' + (inventory[p.id] || 0)).join(',');
@@ -1376,6 +1394,7 @@
     if (autoPackVer !== ECO.ownedCount()) {
       autoPackVer = ECO.ownedCount();
       const list = PK.packsFor(ECO.ownedCount()).filter((p) => p.unlocked && p.id !== 'legend');
+      sortPackList(list);
       sel.innerHTML = '';
       for (const p of list) {
         const o = document.createElement('option');
