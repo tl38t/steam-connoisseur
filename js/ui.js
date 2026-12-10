@@ -188,9 +188,9 @@
   }
 
   /* ---------- 折扣与活动（卡包横滑） ---------- */
-  const PACK_HUE = { standard: 205, bulk: 198, cjk: 22, r: 268, sr: 45, rare: 330 };
+  const PACK_HUE = { standard: 205, bulk: 198, bulk20: 184, cjk: 22, r: 268, sr: 45, rare: 330 };
   const PACK_LABEL = {
-    standard: '', bulk: '', cjk: '中文名', r: 'R+', sr: 'SR+', rare: 'SSR+',
+    standard: '', bulk: '', bulk20: '', cjk: '中文名', r: 'R+', sr: 'SR+', rare: 'SSR+',
   };
   /* 类型包：副标题显示分组；色相按分组给，8 组横滑时一眼能分辨。 */
   const TYPE_HUE = {
