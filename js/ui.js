@@ -255,7 +255,7 @@
       const el = document.createElement('div');
       el.className = 'hcard' + (p.id === st.packId ? ' on' : '');
       el.innerHTML =
-        '<div class="art"><canvas></canvas><span class="cnt">×' + (bought[p.id] || 0) + '</span></div>' +
+        '<div class="art"><canvas></canvas><span class="cnt">已开' + (bought[p.id] || 0) + '包</span></div>' +
         '<div class="meta">' +
         '<div class="nm">' + p.name + '</div>' +
         '<div class="sub">' + priceStr(p) + ' 币 · 内含 ' + p.cards + ' 款游戏</div>' +
@@ -458,11 +458,12 @@
     $('heroName').textContent = p.name;
     $('heroSub').textContent = priceStr(p) + ' 币 · ' + p.cards + ' 张 · 每张新卡 ' + unitStr(p) + ' 币';
     $('heroNote').textContent = packNote(p) + ' · ' + cntStr(poolSizeOf(p)) + '款';
-    const afford = ECO.state().coins >= packPrice(p);
-    /* 按钮永远是「开启一包」，币不够只变暗 + 点击报差多少。
-     * 原来币不够会把按钮改成倒计时，主操作按钮变成时钟，玩家既点不了也看不出会发生什么。 */
+    const coins = ECO.state().coins;
+    const price = packPrice(p);
+    const afford = coins >= price;
+    /* 币不够时直接显示差额，让玩家知道按钮为何不能开包。 */
     $('cta').className = 'hero-cta' + (afford ? '' : ' spent');
-    $('cta').textContent = '开启一包';
+    $('cta').textContent = afford ? '开启一包' : '还差 ' + Math.ceil(price - coins) + ' 币';
     paintPackBag($('heroBag'), p.id, 96, 138);
   }
 
