@@ -1670,7 +1670,7 @@
       const node = document.createElement('button');
       node.type = 'button';
       node.className = 'ms-node' + (m.claimed ? ' claimed' : m.unlocked ? ' ready' : '') +
-        (m.id === selected.id ? ' selected' : '');
+        (selected && m.id === selected.id ? ' selected' : '');
       node.dataset.milestoneSelect = m.id;
       node.dataset.milestoneKind = 'collection';
       const packNames = Object.keys(m.rewards).map((id) => {
@@ -1734,7 +1734,7 @@
     $('cuSum').textContent = '已领取 ' + claimedTotal + ' / ' + milestones.length + ' 项';
   }
 
-  function appendMilestoneLine(box, milestones, currentCount, selectedId, kind, label) {
+  function appendMilestoneLine(box, milestones, currentCount, selectedId, kind, label, allowFallback) {
     const limits = milestones.map((m) => m.thresholdCount);
     let stage = 0;
     if (limits.length && currentCount >= limits[limits.length - 1]) stage = milestones.length;
@@ -1773,7 +1773,7 @@
       nodes.style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
     }
     let selected = milestones.find((m) => m.id === selectedId);
-    if (!selected) selected = milestones.find((m) => m.unlocked && !m.claimed) ||
+    if (!selected && allowFallback !== false) selected = milestones.find((m) => m.unlocked && !m.claimed) ||
       milestones.find((m) => !m.claimed) || milestones[milestones.length - 1];
 
     let selectedNode = null;
@@ -1800,7 +1800,7 @@
       node.appendChild(dot);
       node.appendChild(text);
       nodes.appendChild(node);
-      if (m.id === selected.id) selectedNode = node;
+      if (selected && m.id === selected.id) selectedNode = node;
     }
     route.appendChild(nodes);
     box.appendChild(route);
@@ -1824,15 +1824,47 @@
     head.appendChild(title);
     head.appendChild(count);
     const tip = document.createElement('small');
-    tip.textContent = '按各成就的收集比例达成阶段，即可分别领取鉴赏点。';
+    tip.textContent = '每项成就单独计算收集进度，达成对应阶段后可领取鉴赏点。';
     summary.appendChild(head);
     summary.appendChild(tip);
     box.appendChild(summary);
 
     if (!milestones.length) { $('cuSum').textContent = '暂无特殊成就'; return; }
-    for (let i = 0; i < milestones.length; i++) milestones[i].thresholdCount = i + 1;
-    let selected = appendMilestoneLine(box, milestones, unlockedCount, specialSelectedId, 'special', '特殊成就');
+
+    let selected = milestones.find((m) => m.id === specialSelectedId) ||
+      milestones.find((m) => m.unlocked && !m.claimed) ||
+      milestones.find((m) => !m.claimed) || milestones[milestones.length - 1];
     specialSelectedId = selected.id;
+
+    const trackMap = Object.create(null);
+    const trackOrder = [];
+    for (const milestone of milestones) {
+      const trackId = milestone.trackId || milestone.id;
+      if (!trackMap[trackId]) { trackMap[trackId] = []; trackOrder.push(trackId); }
+      trackMap[trackId].push(milestone);
+    }
+
+    for (const trackId of trackOrder) {
+      const track = trackMap[trackId];
+      const first = track[0];
+      const section = document.createElement('section');
+      section.className = 'ms-special-track';
+      const trackHead = document.createElement('div');
+      trackHead.className = 'ms-special-track-head';
+      const trackTitle = document.createElement('b');
+      trackTitle.textContent = first.title;
+      const trackCount = document.createElement('span');
+      trackCount.textContent = first.currentCount + ' / ' + first.totalCount + ' 款';
+      trackHead.appendChild(trackTitle);
+      trackHead.appendChild(trackCount);
+      section.appendChild(trackHead);
+
+      for (let i = 0; i < track.length; i++) track[i].thresholdCount = i + 1;
+      const selectedId = track.some((m) => m.id === selected.id) ? selected.id : null;
+      const unlockedStages = track.filter((m) => m.unlocked).length;
+      appendMilestoneLine(section, track, unlockedStages, selectedId, 'special', first.title, false);
+      box.appendChild(section);
+    }
 
     const detail = document.createElement('section');
     detail.className = 'ms-detail' + (selected.claimed ? ' claimed' : selected.unlocked ? ' ready' : '');
