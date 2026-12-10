@@ -180,6 +180,19 @@
       accept: (i) => P().rarityAt(i) >= 4,
       guarantee: 4,
     },
+    newcard: {
+      id: 'newcard', name: '必得包', short: '必得',
+      desc: '5 款未收集游戏；未收集数量不足 5 款时暂不可开启',
+      cards: 5, price: 0, unlock: 999999, notForSale: true,
+      accept: null, newOnly: true,
+    },
+    super: {
+      id: 'super', name: '超得包', short: '超得',
+      desc: '5 款 SSR/UR 游戏，至少 1 款 UR',
+      cards: 5, price: 0, unlock: 999999, notForSale: true,
+      accept: (i) => P().rarityAt(i) >= 4,
+      guarantee: 5,
+    },
     legend: {
       id: 'legend', name: '名人包', short: '名人',
       desc: '单抽必出 UR，里程碑免费发放，不出售',
