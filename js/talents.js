@@ -76,15 +76,10 @@
   for (let k = 1; k <= 40; k++) GATE.push(Math.round(4 + (130 - 4) * (k - 1) / 39));
   function gateOf(k) { return GATE[Math.max(0, Math.min(GATE.length - 1, k - 1))]; }
 
-  /* 价格曲线：首级 ×ratio^(k−1)，四舍五入 */
-  function geo(c0, ratio, n) {
-    const costs = [];
-    let total = 0;
-    for (let k = 0; k < n; k++) {
-      const c = Math.round(c0 * Math.pow(ratio, k));
-      costs.push(c); total += c;
-    }
-    return { costs, total };
+  /* 天赋树统一消耗鉴赏点：每提升一级消耗 1 点；等级门槛与前置负责控制成长节奏。 */
+  function geo(n) {
+    const costs = new Array(n).fill(1);
+    return { costs, total: n };
   }
 
   /* ---------- 53 条分支 ---------- */
@@ -101,8 +96,7 @@
     for (const id in PACKS) {
       const p = PACKS[id];
       if (p.notForSale || !(p.price > 0)) continue;   // 名人包 price=0，不生成
-      const c0 = Math.max(1, Math.round(p.price * 10 / 30));
-      const g = geo(c0, 1.5, 20);
+      const g = geo(20);
       add({
         id: 'bargain:' + id, kind: 'bargain', packId: id,
         name: '议价：' + p.name, desc: '该包价格 −2%/级 · 满级 −40%',
@@ -113,15 +107,15 @@
 
   function buildFixed() {
     let g;
-    g = geo(100, 2, 10);
+    g = geo(10);
     add({ id: 'display', kind: 'display', name: '展示位', desc: '展示位 +1 格/级 · 满级 +10 格',
       levels: 10, gateFrom: 1, costs: g.costs, total: g.total });
 
-    g = geo(10, 1.3, 20);
+    g = geo(20);
     add({ id: 'prod', kind: 'prod', name: '钞能力', desc: '币获取 +1.5%/级 · 满级 +30%',
       levels: 20, gateFrom: 1, costs: g.costs, total: g.total });
 
-    g = geo(10, 1.3, 30);
+    g = geo(30);
     add({ id: 'cd', kind: 'cd', name: '手速', desc: '自动开包 CD 180→15 秒 · 每级 −5.5s',
       levels: 30, gateFrom: 1, costs: g.costs, total: g.total });
 
@@ -130,12 +124,12 @@
       ['eyeSSR', '眼力：SSR', 4, 21], ['eyeUR', '眼力：UR', 5, 31],
     ];
     for (const [id, name, tier, from] of eye) {
-      g = geo(10, 1.3, 10);
+      g = geo(10);
       add({ id, kind: 'eye', tier, name, desc: RNAME(tier) + ' 权重 +1.5%/级 · 满级 +15%',
         levels: 10, gateFrom: from, costs: g.costs, total: g.total });
     }
 
-    g = geo(10, 1.3, 25);
+    g = geo(25);
     add({ id: 'rebate', kind: 'rebate', name: '鉴赏返利', desc: '重复退款率 50% +2%/级 · 满级 100%',
       levels: 25, gateFrom: 1, costs: g.costs, total: g.total });
   }
