@@ -431,7 +431,7 @@
       var mt = document.createElement('div'); mt.className = 'ub-mt';
       var r = rarityOf(idx);
       var tag = document.createElement('i'); tag.textContent = r; setRarityTextColor(tag, r);
-      var sid = document.createElement('span'); sid.textContent = 'STEAM-' + String(appidOf(idx)).padStart(7,'0');
+      var sid = document.createElement('span'); sid.textContent = 'GAME-' + String(appidOf(idx)).padStart(7,'0');
       mt.appendChild(tag); mt.appendChild(sid); main.appendChild(nm); main.appendChild(mt);
       var side = document.createElement('div'); side.className = 'ub-rside';
       var p = document.createElement('div'); p.className = 'ub-pr'; p.textContent = fmtY(pr);
