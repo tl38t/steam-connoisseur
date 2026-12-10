@@ -136,8 +136,14 @@
     },
     bulk: {
       id: 'bulk', name: '大量包', short: '大量',
-      desc: '全池 10 张，5.8 币/张，比标准包便宜 3%',
-      cards: 10, price: 58, unlock: 0,
+      desc: '全池 10 张，6 币/张',
+      cards: 10, price: 60, unlock: 100,
+      accept: null,
+    },
+    bulk20: {
+      id: 'bulk20', name: '超大量包', short: '超大量',
+      desc: '全池 20 张，6 币/张',
+      cards: 20, price: 120, unlock: 10000,
       accept: null,
     },
     cjk: {
