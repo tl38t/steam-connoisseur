@@ -1590,7 +1590,8 @@
     const line = document.createElement('div');
     line.className = 'ms-route-line';
     const fill = document.createElement('i');
-    fill.style.width = Math.min(100, stage / milestones.length * 100).toFixed(2) + '%';
+    const routeProgress = milestones.length > 1 ? (stage - 1) / (milestones.length - 1) * 100 : (stage >= 1 ? 100 : 0);
+    fill.style.width = Math.max(0, Math.min(100, routeProgress)).toFixed(2) + '%';
     line.appendChild(fill);
     route.appendChild(line);
 
