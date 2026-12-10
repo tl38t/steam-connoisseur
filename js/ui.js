@@ -1460,6 +1460,10 @@
   let milestoneGroup = 'all';
   let milestoneRarity = 0;
   let milestoneType = 0;
+  let milestoneSection = 'collection';
+  let specialSelectedId = null;
+  let miscTrack = 'packs';
+  let miscSelectedId = null;
 
   function curatorHead() {
     const lv = ECO.levelInfo();
@@ -1480,7 +1484,7 @@
     el.className = 'tg';
     if (info.reason === 'max') el.classList.add('maxed');
     else if (!info.reason) el.classList.add('ready');
-    else if (info.reason === 'level' || info.reason === 'prereq') el.classList.add('locked');
+    else if (info.reason === 'level' || info.reason === 'prereq' || info.reason === 'points') el.classList.add('locked');
     if (info.reason === 'max') {
       el.textContent = '✓';
       el.title = b.name + ' Lv' + info.lv + '/' + info.max + ' 已满级';
@@ -1493,17 +1497,16 @@
       el.title = b.name + ' Lv' + (info.lv + 1) + '/' + info.max + '\n' + b.desc +
         '\n' + (info.reason === 'level' ? '需要鉴赏家 Lv' + info.gate + '（当前 Lv' + info.myLv + '）'
         : info.reason === 'prereq' ? '需要「' + info.prereq + '」达到 ' + T.EYE_NEED + ' 级'
-        : info.reason === 'coins' ? '需要 ' + coinsStr(info.cost) + ' 币'
-        : '花费 ' + coinsStr(info.cost) + ' 币') +
-        (info.assumed ? '\n※ 价格为推定值（待标定）' : '');
+        : info.reason === 'points' ? '需要 1 鉴赏点（当前 ' + coinsStr(ECO.state().talentPoints || 0) + ' 点）'
+        : '消耗 1 鉴赏点');
     }
     el.addEventListener('click', () => {
       if (info.reason === 'max') { toast('这条分支已经点满了'); return; }
       if (info.reason === 'level') { toast('需要鉴赏家 Lv' + info.gate + '，当前 Lv' + info.myLv); return; }
       if (info.reason === 'prereq') { toast('需要「' + info.prereq + '」达到 ' + T.EYE_NEED + ' 级'); return; }
       const r = ECO.buyTalent(b.id);
-      if (!r.ok) { toast(r.reason === 'coins' ? '币不够' : '暂时不能购买'); return; }
-      toast(b.name + ' 升到 Lv' + r.lv + ' · 花费 ' + coinsStr(r.cost) + ' 币');
+      if (!r.ok) { toast(r.reason === 'points' ? '鉴赏点不足，可从特殊或杂项里程碑领取' : '暂时不能购买'); return; }
+      toast(b.name + ' 升到 Lv' + r.lv + ' · 消耗 ' + r.cost + ' 鉴赏点');
       renderTop(); renderHero(); renderCurator();
     });
     return el;
@@ -1535,18 +1538,17 @@
       for (const b of list) {
         grid.appendChild(cell(b));
         const info = ECO.talentInfo(b.id);
-        for (let k = 1; k <= info.lv; k++) spent += b.costs[k - 1];
+        spent += info.lv;
       }
       sec.appendChild(grid);
       box.appendChild(sec);
     }
-    $('cuSum').textContent = '已投入 ' + coinsStr(spent) + ' 币 · 剩余 ' +
-      (branches.reduce((s, b) => s + b.levels, 0) - branches.reduce((s, b) => s + ECO.talentInfo(b.id).lv, 0)) + ' 格未点';
+    const remaining = branches.reduce((s, b) => s + b.levels, 0) - spent;
+    $('cuSum').textContent = '可用 ' + coinsStr(ECO.state().talentPoints || 0) + ' 鉴赏点 · 已投入 ' +
+      coinsStr(spent) + ' 点 · 剩余 ' + remaining + ' 级未点';
   }
 
-  function renderMilestones() {
-    const box = $('cuBody');
-    box.innerHTML = '';
+  function renderCollectionMilestones(box) {
     const typeMeta = window.__TYPE_PACKS__ && window.__TYPE_PACKS__.meta || [];
     if (milestoneGroup === 'type' && !typeMeta.length) milestoneGroup = 'all';
     milestoneScope = milestoneGroup === 'all' ? 'all'
@@ -1671,6 +1673,7 @@
       node.className = 'ms-node' + (m.claimed ? ' claimed' : m.unlocked ? ' ready' : '') +
         (m.id === selected.id ? ' selected' : '');
       node.dataset.milestoneSelect = m.id;
+      node.dataset.milestoneKind = 'collection';
       const packNames = Object.keys(m.rewards).map((id) => {
         const pack = PK.PACKS[id];
         return (pack ? pack.name : id) + ' ×' + m.rewards[id];
@@ -1720,6 +1723,7 @@
     const button = document.createElement('button');
     button.className = 'ms-claim';
     button.dataset.milestone = selected.id;
+    button.dataset.milestoneKind = 'collection';
     button.disabled = !selected.unlocked || selected.claimed;
     button.textContent = selected.claimed ? '已领取' : selected.unlocked ? '领取奖励' : '尚未达成';
 
@@ -1730,6 +1734,242 @@
     box.appendChild(detail);
     $('cuSum').textContent = '已领取 ' + claimedTotal + ' / ' + milestones.length + ' 项';
   }
+
+  function appendMilestoneLine(box, milestones, currentCount, selectedId, kind, label) {
+    const limits = milestones.map((m) => m.thresholdCount);
+    let stage = 0;
+    if (limits.length && currentCount >= limits[limits.length - 1]) stage = milestones.length;
+    else if (currentCount > 0) {
+      let i = 0;
+      while (i < limits.length && currentCount >= limits[i]) i++;
+      if (i === 0) stage = limits[0] ? currentCount / limits[0] : 0;
+      else stage = i + (currentCount - limits[i - 1]) / (limits[i] - limits[i - 1]);
+    }
+
+    const route = document.createElement('div');
+    route.className = 'ms-route';
+    const line = document.createElement('div');
+    line.className = 'ms-route-line';
+    const n = Math.max(1, milestones.length);
+    line.style.left = (50 / n) + '%';
+    line.style.right = (50 / n) + '%';
+    const fill = document.createElement('i');
+    const routeProgress = n > 1 ? (stage - 1) / (n - 1) * 100 : (stage >= 1 ? 100 : 0);
+    fill.style.width = Math.max(0, Math.min(100, routeProgress)).toFixed(2) + '%';
+    line.appendChild(fill);
+    route.appendChild(line);
+
+    const nodes = document.createElement('div');
+    nodes.className = 'ms-nodes';
+    nodes.style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
+    let selected = milestones.find((m) => m.id === selectedId);
+    if (!selected) selected = milestones.find((m) => m.unlocked && !m.claimed) ||
+      milestones.find((m) => !m.claimed) || milestones[milestones.length - 1];
+
+    for (let i = 0; i < milestones.length; i++) {
+      const m = milestones[i];
+      const node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'ms-node' + (m.claimed ? ' claimed' : m.unlocked ? ' ready' : '') +
+        (m.id === selected.id ? ' selected' : '');
+      node.dataset.milestoneSelect = m.id;
+      node.dataset.milestoneKind = kind;
+      const rewardLabel = m.talentPoints
+        ? '鉴赏点 ×' + m.talentPoints
+        : Object.keys(m.rewards || {}).map((id) => {
+            const pack = PK.PACKS[id];
+            return (pack ? pack.name : id) + ' ×' + m.rewards[id];
+          }).join(' + ');
+      node.title = (m.title || label || '') + ' · ' + rewardLabel;
+      const dot = document.createElement('i');
+      dot.className = 'ms-dot';
+      dot.textContent = m.claimed ? '✓' : m.unlocked ? '!' : '';
+      const text = document.createElement('b');
+      text.textContent = m.label || (m.percent != null ? m.percent + '%' : String(i + 1));
+      node.appendChild(dot);
+      node.appendChild(text);
+      nodes.appendChild(node);
+    }
+    route.appendChild(nodes);
+    box.appendChild(route);
+    return selected;
+  }
+
+  function renderSpecialMilestones(box) {
+    const milestones = ECO.specialMilestones();
+    const unlockedCount = milestones.filter((m) => m.unlocked).length;
+    const summary = document.createElement('div');
+    summary.className = 'ms-summary';
+    const head = document.createElement('div');
+    head.className = 'ms-summary-head';
+    const title = document.createElement('b');
+    title.textContent = '特殊成就';
+    const count = document.createElement('strong');
+    count.textContent = unlockedCount + ' / ' + milestones.length;
+    head.appendChild(title);
+    head.appendChild(count);
+    const tip = document.createElement('small');
+    tip.textContent = '把成就里提到的游戏都收集齐，即可领取鉴赏点。';
+    summary.appendChild(head);
+    summary.appendChild(tip);
+    box.appendChild(summary);
+
+    if (!milestones.length) { $('cuSum').textContent = '暂无特殊成就'; return; }
+    for (let i = 0; i < milestones.length; i++) milestones[i].thresholdCount = i + 1;
+    let selected = appendMilestoneLine(box, milestones, unlockedCount, specialSelectedId, 'special', '特殊成就');
+    specialSelectedId = selected.id;
+
+    const detail = document.createElement('section');
+    detail.className = 'ms-detail' + (selected.claimed ? ' claimed' : selected.unlocked ? ' ready' : '');
+    const head2 = document.createElement('div');
+    head2.className = 'ms-detail-head';
+    const name = document.createElement('b');
+    name.textContent = selected.title;
+    const status = document.createElement('span');
+    status.className = 'ms-status';
+    status.textContent = !selected.available ? '游戏不在卡池' :
+      selected.claimed ? '已领取' : selected.unlocked ? '可领取' : '未完成';
+    head2.appendChild(name);
+    head2.appendChild(status);
+    detail.appendChild(head2);
+
+    const description = document.createElement('div');
+    description.className = 'ms-detail-progress';
+    description.textContent = selected.description;
+    detail.appendChild(description);
+
+    const games = document.createElement('div');
+    games.className = 'ms-special-games';
+    for (const game of selected.games) {
+      const row = document.createElement('div');
+      row.className = 'ms-special-game' + (game.owned ? ' owned' : '');
+      const mark = document.createElement('i');
+      mark.textContent = game.owned ? '✓' : game.available ? '○' : '!';
+      const gameName = document.createElement('span');
+      gameName.textContent = game.name;
+      row.appendChild(mark);
+      row.appendChild(gameName);
+      games.appendChild(row);
+    }
+    detail.appendChild(games);
+
+    const reward = document.createElement('div');
+    reward.className = 'ms-reward';
+    reward.textContent = '奖励：鉴赏点 ×' + selected.talentPoints;
+    detail.appendChild(reward);
+
+    const claim = document.createElement('button');
+    claim.className = 'ms-claim';
+    claim.dataset.milestone = selected.id;
+    claim.dataset.milestoneKind = 'special';
+    claim.disabled = !selected.unlocked || selected.claimed;
+    claim.textContent = selected.claimed ? '已领取' : selected.unlocked ? '领取奖励' : '尚未完成';
+    detail.appendChild(claim);
+    box.appendChild(detail);
+    $('cuSum').textContent = '已领取 ' + milestones.filter((m) => m.claimed).length + ' / ' + milestones.length + ' 项';
+  }
+
+  function renderMiscMilestones(box) {
+    const trackBar = document.createElement('div');
+    trackBar.className = 'ms-groups';
+    for (const item of [
+      { id: 'packs', label: '累计开包' },
+      { id: 'duplicates', label: '重复卡' },
+    ]) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'ms-group' + (item.id === miscTrack ? ' on' : '');
+      tab.dataset.msMiscTrack = item.id;
+      tab.textContent = item.label;
+      trackBar.appendChild(tab);
+    }
+    box.appendChild(trackBar);
+
+    const milestones = ECO.miscMilestones(miscTrack);
+    const currentCount = milestones.length ? milestones[0].currentCount : 0;
+    const trackName = milestones.length ? milestones[0].trackName : '';
+    const summary = document.createElement('div');
+    summary.className = 'ms-summary';
+    const head = document.createElement('div');
+    head.className = 'ms-summary-head';
+    const title = document.createElement('b');
+    title.textContent = trackName;
+    const count = document.createElement('strong');
+    count.textContent = fmt(currentCount);
+    head.appendChild(title);
+    head.appendChild(count);
+    const tip = document.createElement('small');
+    tip.textContent = '每个档位可领取鉴赏点；每次天赋升级消耗 1 点。';
+    summary.appendChild(head);
+    summary.appendChild(tip);
+    box.appendChild(summary);
+
+    if (!milestones.length) { $('cuSum').textContent = '暂无杂项里程碑'; return; }
+    let selected = appendMilestoneLine(box, milestones, currentCount, miscSelectedId, 'misc', trackName);
+    miscSelectedId = selected.id;
+
+    const detail = document.createElement('section');
+    detail.className = 'ms-detail' + (selected.claimed ? ' claimed' : selected.unlocked ? ' ready' : '');
+    const head2 = document.createElement('div');
+    head2.className = 'ms-detail-head';
+    const name = document.createElement('b');
+    name.textContent = trackName + ' ' + fmt(selected.thresholdCount);
+    const status = document.createElement('span');
+    status.className = 'ms-status';
+    status.textContent = selected.claimed ? '已领取' : selected.unlocked ? '可领取' : '未达成';
+    head2.appendChild(name);
+    head2.appendChild(status);
+    detail.appendChild(head2);
+
+    const progress = document.createElement('div');
+    progress.className = 'ms-detail-progress';
+    progress.textContent = '当前 ' + fmt(currentCount) + ' / ' + fmt(selected.thresholdCount) +
+      ' · ' + (selected.unlocked ? '已达成' : '还差 ' + fmt(selected.thresholdCount - currentCount));
+    detail.appendChild(progress);
+
+    const reward = document.createElement('div');
+    reward.className = 'ms-reward';
+    reward.textContent = '奖励：鉴赏点 ×' + selected.talentPoints;
+    detail.appendChild(reward);
+
+    const claim = document.createElement('button');
+    claim.className = 'ms-claim';
+    claim.dataset.milestone = selected.id;
+    claim.dataset.milestoneKind = 'misc';
+    claim.disabled = !selected.unlocked || selected.claimed;
+    claim.textContent = selected.claimed ? '已领取' : selected.unlocked ? '领取奖励' : '尚未达成';
+    detail.appendChild(claim);
+    box.appendChild(detail);
+    $('cuSum').textContent = '已领取 ' + milestones.filter((m) => m.claimed).length + ' / ' + milestones.length + ' 项';
+  }
+
+  function renderMilestones() {
+    const box = $('cuBody');
+    box.innerHTML = '';
+    const sections = [
+      { id: 'collection', label: '图鉴' },
+      { id: 'special', label: '特殊' },
+      { id: 'misc', label: '杂项' },
+    ];
+    const nav = document.createElement('div');
+    nav.className = 'ms-sections';
+    for (const section of sections) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ms-section' + (section.id === milestoneSection ? ' on' : '');
+      button.dataset.msSection = section.id;
+      button.textContent = section.label;
+      nav.appendChild(button);
+    }
+    box.appendChild(nav);
+    const panel = document.createElement('div');
+    panel.className = 'ms-panel';
+    box.appendChild(panel);
+    if (milestoneSection === 'special') renderSpecialMilestones(panel);
+    else if (milestoneSection === 'misc') renderMiscMilestones(panel);
+    else renderCollectionMilestones(panel);
+  }
+
   function renderAbout() {
     const box = $('cuBody');
     box.innerHTML = '';
@@ -1865,6 +2105,19 @@
     renderCurator();
   });
   $('cuBody').addEventListener('click', (e) => {
+    const section = e.target.closest('[data-ms-section]');
+    if (section) {
+      milestoneSection = section.dataset.msSection;
+      renderMilestones();
+      return;
+    }
+    const miscTab = e.target.closest('[data-ms-misc-track]');
+    if (miscTab) {
+      miscTrack = miscTab.dataset.msMiscTrack;
+      miscSelectedId = null;
+      renderMilestones();
+      return;
+    }
     const group = e.target.closest('[data-ms-group]');
     if (group) {
       milestoneGroup = group.dataset.msGroup;
@@ -1883,17 +2136,24 @@
     }
     const node = e.target.closest('[data-milestone-select]');
     if (node) {
-      milestoneSelectedId = node.dataset.milestoneSelect;
+      const kind = node.dataset.milestoneKind || 'collection';
+      if (kind === 'special') specialSelectedId = node.dataset.milestoneSelect;
+      else if (kind === 'misc') miscSelectedId = node.dataset.milestoneSelect;
+      else milestoneSelectedId = node.dataset.milestoneSelect;
       renderMilestones();
       return;
     }
     const button = e.target.closest('[data-milestone]');
     if (!button) return;
-    const result = ECO.claimCollectionMilestone(button.dataset.milestone);
-    if (!result.ok) { toast(result.reason === 'locked' ? '图鉴进度还未达到这个里程碑' : '这个里程碑已经领取'); return; }
+    const kind = button.dataset.milestoneKind || 'collection';
+    const result = kind === 'special' ? ECO.claimSpecialMilestone(button.dataset.milestone)
+      : kind === 'misc' ? ECO.claimMiscMilestone(button.dataset.milestone)
+      : ECO.claimCollectionMilestone(button.dataset.milestone);
+    if (!result.ok) { toast(result.reason === 'locked' ? '尚未达成这个里程碑' : '这个里程碑已经领取'); return; }
     renderMilestones();
     renderPacks(); renderHero();
-    toast('里程碑奖励已放入库存包', 2600);
+    if (result.talentPoints) toast('获得 ' + result.talentPoints + ' 鉴赏点，可用于天赋升级', 3000);
+    else toast('里程碑奖励已放入库存包', 2600);
   });
   ECO.onTalentChange(() => { if ($('curator').classList.contains('show')) renderCurator(); });
 
