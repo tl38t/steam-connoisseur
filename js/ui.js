@@ -306,6 +306,78 @@
   caseClosed.src = 'img/pack/jewel-case-closed.webp';
   caseOpen.src = 'img/pack/jewel-case-open.webp';
 
+  const printedCases = new Map();
+  let blankCaseLid = null;
+
+  function caseCanvas(width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+
+  function caseWithoutEmblem() {
+    if (blankCaseLid) return blankCaseLid;
+    const canvas = caseCanvas(440, 500);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(caseClosed, 0, 0, 440, 500);
+    // Replace the disc emblem inside the insert with the surrounding painted tones.
+    const x0 = 130, y0 = 243, width = 194, height = 101;
+    const patch = ctx.getImageData(x0, y0, width, height);
+    const source = new Uint8ClampedArray(patch.data);
+    for (let y = 1; y < height - 1; y++) {
+      const v = y / (height - 1);
+      for (let x = 1; x < width - 1; x++) {
+        const u = x / (width - 1);
+        const radius = Math.hypot((x + x0 - 227) / 94, (y + y0 - 293) / 48);
+        const weight = Math.max(0, Math.min(1, (1 - radius) / .15));
+        if (!weight) continue;
+        const i = (y * width + x) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const left = source[(y * width) * 4 + channel];
+          const right = source[(y * width + width - 1) * 4 + channel];
+          const top = source[x * 4 + channel];
+          const bottom = source[((height - 1) * width + x) * 4 + channel];
+          const paint = (left * (1 - u) + right * u + top * (1 - v) + bottom * v) / 2;
+          patch.data[i + channel] = source[i + channel] * (1 - weight) + paint * weight;
+        }
+      }
+    }
+    ctx.putImageData(patch, x0, y0);
+    blankCaseLid = canvas;
+    return canvas;
+  }
+
+  function printedCase(id, hue) {
+    if (printedCases.has(id)) return printedCases.get(id);
+    const canvas = caseCanvas(440, 500);
+    const ctx = canvas.getContext('2d');
+    ctx.filter = 'hue-rotate(' + (hue - 205) + 'deg)';
+    ctx.drawImage(caseWithoutEmblem(), 0, 0);
+    ctx.filter = 'none';
+
+    const print = caseCanvas(256, 256);
+    DISC.drawTypeSilhouette(print.getContext('2d'), id, 103, 129, 130, 146);
+
+    // These four corners are the paper insert in the closed-case illustration.
+    // Project each scanline with the wider edge nearest the viewer.
+    const far = { left: 77, right: 371, y: 219 };
+    const near = { left: 26, right: 412, y: 374 };
+    const ratio = (far.right - far.left) / (near.right - near.left);
+    const depth = (v) => v * ratio / (1 + (ratio - 1) * v);
+    ctx.globalAlpha = .88;
+    for (let y = 0; y < print.height; y++) {
+      const p = depth(y / print.height);
+      const q = depth((y + 1) / print.height);
+      const left = far.left + (near.left - far.left) * p;
+      const right = far.right + (near.right - far.right) * p;
+      ctx.drawImage(print, 0, y, print.width, 1,
+        left, far.y + (near.y - far.y) * p, right - left, (near.y - far.y) * (q - p));
+    }
+    printedCases.set(id, canvas);
+    return canvas;
+  }
+
   // The artwork supplies both lid poses. Canvas only places the sprites and moves the tear strip.
   function paintPackStack(cv, id, width, height, motion) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -356,23 +428,11 @@
     }
     if (flip < 1) {
       ctx.globalAlpha = 1 - flip;
-      ctx.drawImage(caseClosed, left, top, spriteWidth, spriteHeight);
       if (typeBadge?.solid) {
-        // Print the symbol on the paper insert, inside the clear plastic rim.
         ctx.filter = 'none';
-        const ink = ctx.createLinearGradient(70, 14, 230, 102);
-        ink.addColorStop(0, 'hsl(' + hue + ',31%,32%)');
-        ink.addColorStop(.48, 'hsl(' + hue + ',34%,23%)');
-        ink.addColorStop(1, 'hsl(' + hue + ',44%,15%)');
-        ctx.beginPath();
-        ctx.moveTo(65, 14);
-        ctx.lineTo(220, 14);
-        ctx.lineTo(241, 100);
-        ctx.lineTo(39, 100);
-        ctx.closePath();
-        ctx.fillStyle = ink;
-        ctx.fill();
-        DISC.drawTypeSilhouette(ctx, id, 121, 57, 82, 62);
+        ctx.drawImage(printedCase(id, hue), left, top, spriteWidth, spriteHeight);
+      } else {
+        ctx.drawImage(caseClosed, left, top, spriteWidth, spriteHeight);
       }
       ctx.globalAlpha = 1;
     }
