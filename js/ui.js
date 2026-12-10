@@ -1489,11 +1489,10 @@
       el.textContent = '✓';
       el.title = b.name + ' Lv' + info.lv + '/' + info.max + ' 已满级';
     } else {
-      /* 价格是 4~6 位数，格宽只有 30px：用 k 缩写，完整值放 title。
-       * 不可买时显示门槛（Lv50 / 前置），让格子本身解释为什么点不了。 */
-      const price = info.cost >= 1000 ? (info.cost / 1000).toFixed(0) + 'k' : String(info.cost);
+      /* 每级消耗固定为 1 鉴赏点；不可买时显示门槛或前置。 */
+      const pointCost = String(info.cost);
       el.textContent = info.reason === 'level' ? 'L' + info.gate
-        : info.reason === 'prereq' ? '🔒' : price;
+        : info.reason === 'prereq' ? '🔒' : pointCost;
       el.title = b.name + ' Lv' + (info.lv + 1) + '/' + info.max + '\n' + b.desc +
         '\n' + (info.reason === 'level' ? '需要鉴赏家 Lv' + info.gate + '（当前 Lv' + info.myLv + '）'
         : info.reason === 'prereq' ? '需要「' + info.prereq + '」达到 ' + T.EYE_NEED + ' 级'
