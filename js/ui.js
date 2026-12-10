@@ -1457,6 +1457,9 @@
   let curatorTab = 'talent';
   let milestoneSelectedId = null;
   let milestoneScope = 'all';
+  let milestoneGroup = 'all';
+  let milestoneRarity = 0;
+  let milestoneType = 0;
 
   function curatorHead() {
     const lv = ECO.levelInfo();
@@ -1544,31 +1547,65 @@
   function renderMilestones() {
     const box = $('cuBody');
     box.innerHTML = '';
-    const tiers = P.RARITY.map((name, index) => ({
-      id: 'rarity:' + index,
-      label: name === '?' ? '？' : name,
-      title: name === '?' ? '未知档' : name + '档',
-    }));
-    const scopes = [{ id: 'all', label: '全图鉴', title: '全图鉴' }].concat(tiers);
-    if (!scopes.some((s) => s.id === milestoneScope)) milestoneScope = 'all';
-    const scopeInfo = scopes.find((s) => s.id === milestoneScope);
+    const typeMeta = window.__TYPE_PACKS__ && window.__TYPE_PACKS__.meta || [];
+    if (milestoneGroup === 'type' && !typeMeta.length) milestoneGroup = 'all';
+    milestoneScope = milestoneGroup === 'all' ? 'all'
+      : milestoneGroup === 'rarity' ? 'rarity:' + milestoneRarity
+      : 'type:' + milestoneType;
+
+    const groupBar = document.createElement('div');
+    groupBar.className = 'ms-groups';
+    for (const item of [
+      { id: 'all', label: '全图鉴' },
+      { id: 'rarity', label: '稀有度' },
+      { id: 'type', label: '游戏类型' },
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ms-group' + (item.id === milestoneGroup ? ' on' : '');
+      button.dataset.msGroup = item.id;
+      button.textContent = item.label;
+      groupBar.appendChild(button);
+    }
+    box.appendChild(groupBar);
+
+    let scopeInfo = { title: '全图鉴' };
+    let scopeOptions = [];
+    if (milestoneGroup === 'rarity') {
+      scopeOptions = P.RARITY.map((name, index) => ({
+        id: 'rarity:' + index,
+        label: name === '?' ? '？' : name,
+        title: name === '?' ? '未知档' : name + '档',
+      }));
+      scopeInfo = scopeOptions[milestoneRarity] || scopeOptions[0] || scopeInfo;
+    } else if (milestoneGroup === 'type') {
+      scopeOptions = typeMeta.map((item, index) => ({
+        id: 'type:' + index,
+        label: item.name,
+        title: item.name + '类型',
+      }));
+      scopeInfo = scopeOptions[milestoneType] || scopeInfo;
+    }
+    if (scopeOptions.length) {
+      const selector = document.createElement('div');
+      selector.className = 'ms-scopes';
+      for (const scope of scopeOptions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ms-scope' + (scope.id === milestoneScope ? ' on' : '');
+        button.dataset.msScope = scope.id;
+        button.textContent = scope.label;
+        button.title = scope.title;
+        button.setAttribute('aria-label', scope.title + '里程碑');
+        selector.appendChild(button);
+      }
+      box.appendChild(selector);
+    }
+
     const milestones = ECO.collectionMilestones(milestoneScope);
     const currentCount = milestones.length ? milestones[0].currentCount : 0;
     const totalCount = milestones.length ? milestones[0].totalCount : 0;
     const pct = totalCount ? currentCount / totalCount * 100 : 0;
-
-    const selector = document.createElement('div');
-    selector.className = 'ms-scopes';
-    for (const scope of scopes) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'ms-scope' + (scope.id === milestoneScope ? ' on' : '');
-      button.dataset.msScope = scope.id;
-      button.textContent = scope.label;
-      button.setAttribute('aria-label', scope.title + '里程碑');
-      selector.appendChild(button);
-    }
-    box.appendChild(selector);
 
     const summary = document.createElement('div');
     summary.className = 'ms-summary';
@@ -1584,9 +1621,11 @@
     summaryCount.className = 'ms-summary-count';
     summaryCount.textContent = fmt(currentCount) + ' / ' + fmt(totalCount) + ' 款游戏';
     const summaryTip = document.createElement('small');
-    summaryTip.textContent = milestoneScope === 'all'
-      ? '点选进度线节点查看奖励并领取。必得包需至少有 5 款未收集游戏才能开启。'
-      : '此稀有度独立计算收集率；奖励为全图鉴对应档奖励的一半，向上取整。';
+    summaryTip.textContent = milestoneGroup === 'type'
+      ? '点选进度线查看奖励并领取。100%奖励为必得包×5 + 超得包×5。'
+      : milestoneGroup === 'rarity'
+        ? '此稀有度独立计算收集率；奖励为全图鉴对应档奖励的一半，向上取整。'
+        : '点选进度线查看奖励并领取。必得包需至少有 5 款未收集游戏才能开启。';
     summary.appendChild(summaryHead);
     summary.appendChild(summaryCount);
     summary.appendChild(summaryTip);
@@ -1634,11 +1673,10 @@
       node.dataset.milestoneSelect = m.id;
       const packNames = Object.keys(m.rewards).map((id) => {
         const pack = PK.PACKS[id];
-        return (id === 'standard' ? '标准包' : (pack ? pack.name : id)) + ' ×' + m.rewards[id];
+        return (pack ? pack.name : id) + ' ×' + m.rewards[id];
       }).join(' + ');
-      const rarityLabel = m.rarityName ? (m.rarityName === '?' ? '未知档' : m.rarityName + '档') : '全图鉴';
-      node.title = rarityLabel + ' ' + m.percent + '% · ' + packNames;
-      node.setAttribute('aria-label', rarityLabel + ' ' + m.percent + '% 里程碑，' + packNames +
+      node.title = scopeInfo.title + ' ' + m.percent + '% · ' + packNames;
+      node.setAttribute('aria-label', scopeInfo.title + ' ' + m.percent + '% 里程碑，' + packNames +
         (m.claimed ? '，已领取' : m.unlocked ? '，可领取' : '，未达成'));
 
       const dot = document.createElement('i');
@@ -1659,7 +1697,7 @@
     const head = document.createElement('div');
     head.className = 'ms-detail-head';
     const title = document.createElement('b');
-    title.textContent = scopeInfo.title + '图鉴达成 ' + selected.percent + '%';
+    title.textContent = scopeInfo.title + '达成 ' + selected.percent + '%';
     const status = document.createElement('span');
     status.className = 'ms-status';
     status.textContent = selected.claimed ? '已领取' : selected.unlocked ? '可领取' : '未达成';
@@ -1676,8 +1714,7 @@
     reward.className = 'ms-reward';
     reward.textContent = '奖励：' + Object.keys(selected.rewards).map((id) => {
       const pack = PK.PACKS[id];
-      const name = id === 'standard' ? '标准包' : (pack ? pack.name : id);
-      return name + ' ×' + selected.rewards[id];
+      return (pack ? pack.name : id) + ' ×' + selected.rewards[id];
     }).join(' + ');
 
     const button = document.createElement('button');
@@ -1828,9 +1865,18 @@
     renderCurator();
   });
   $('cuBody').addEventListener('click', (e) => {
+    const group = e.target.closest('[data-ms-group]');
+    if (group) {
+      milestoneGroup = group.dataset.msGroup;
+      milestoneSelectedId = null;
+      renderMilestones();
+      return;
+    }
     const scope = e.target.closest('[data-ms-scope]');
     if (scope) {
       milestoneScope = scope.dataset.msScope;
+      if (milestoneScope.indexOf('rarity:') === 0) milestoneRarity = Number(milestoneScope.split(':')[1]);
+      else if (milestoneScope.indexOf('type:') === 0) milestoneType = Number(milestoneScope.split(':')[1]);
       milestoneSelectedId = null;
       renderMilestones();
       return;
