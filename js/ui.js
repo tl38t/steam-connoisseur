@@ -282,10 +282,11 @@
     packsKey = key;
     box.innerHTML = '';
     for (const p of list) {
+      const count = inventory[p.id] || 0;
       const el = document.createElement('div');
-      el.className = 'hcard' + (p.id === st.packId ? ' on' : '');
+      el.className = 'hcard' + (p.id === st.packId ? ' on' : '') + (count === 0 ? ' no-stock' : '');
       el.innerHTML =
-        '<div class="art"><canvas></canvas><span class="cnt">×' + (inventory[p.id] || 0) + '</span></div>' +
+        '<div class="art"><canvas></canvas><span class="cnt">×' + count + '</span></div>' +
         '<div class="meta">' +
         '<div class="nm">' + p.name + '</div>' +
         '<div class="sub">' + (p.notForSale ? '里程碑奖励 · ' : priceStr(p) + ' 币 · ') + '内含 ' + p.cards + ' 款游戏</div>' +

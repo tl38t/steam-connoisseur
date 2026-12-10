@@ -81,6 +81,11 @@ body{
 .hcard.lock{opacity:.42}
 .hcard .art{flex:0 0 132px;height:132px;position:relative}
 .hcard .art canvas{display:block;width:100%;height:100%}
+.hcard.no-stock .art canvas{filter:grayscale(1) brightness(.74)}
+.hcard.no-stock .meta{background:#222831}
+.hcard.no-stock .nm{color:#c1c8ce}
+.hcard.no-stock .sub{color:#a1a9b2}
+.hcard.no-stock .cnt{background:#252b33;color:#a8afb7}
 .hcard .cnt{position:absolute;right:4px;top:4px;z-index:2;background:rgba(16,23,31,.9);color:#fff;font:700 9.5px/1 "Segoe UI",sans-serif;padding:3px 5px;border-radius:9px;letter-spacing:.4px;border:1px solid rgba(255,255,255,.14)}
 .hcard .meta{flex:1 1 auto;padding:7px 7px 8px;background:#1d2a3a}
 .hcard .nm{font:600 12px/1.25 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -683,7 +688,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 <script src="js/economy.js"></script>
 <script src="js/save.js"></script>
 <script src="js/disc.js?v=all-pack-art"></script>
-<script src="js/ui.js?v=stack-count"></script>
+<script src="js/ui.js?v=stock-gray"></script>
 <script src="js/unbind.js?v=jewel-art"></script>
 </body>
 </html>
