@@ -246,23 +246,19 @@
     const list = PK.packsFor(owned).filter((p) => p.unlocked && p.id !== 'legend');
     /* 存档里可能停在一个此刻不可见的包（老版本选过、口径变了），回落到标准包 */
     if (!list.some((p) => p.id === st.packId)) st.packId = 'standard';
-    const key = st.packId + '|' + list.map((p) => p.id + ':' + packPrice(p)).join(',');
+    const bought = ECO.state().bought || {};
+    const key = st.packId + '|' + list.map((p) => p.id + ':' + packPrice(p) + ':' + (bought[p.id] || 0)).join(',');
     if (key === packsKey) { updatePager(); return; }
     packsKey = key;
     box.innerHTML = '';
     for (const p of list) {
       const el = document.createElement('div');
       el.className = 'hcard' + (p.id === st.packId ? ' on' : '');
-      const lab = PACK_LABEL[p.id] || '';
-      /* 类型包：副标题写「仅含 X 类游戏」，价格挪到第三行「60 币 · 12 币/张」。
-       * 非类型包保持原样（价格在副标题、单价在第三行）。 */
-      const isTag = p.type === 'tag';
       el.innerHTML =
-        '<div class="art"><canvas></canvas><span class="cnt">×' + p.cards + '</span></div>' +
+        '<div class="art"><canvas></canvas><span class="cnt">×' + (bought[p.id] || 0) + '</span></div>' +
         '<div class="meta">' +
         '<div class="nm">' + p.name + '</div>' +
-        '<div class="sub">' + (isTag ? packNote(p) : priceStr(p) + ' 币' + (lab ? ' · ' + lab : '')) + '</div>' +
-        '<div class="unit">' + (isTag ? priceStr(p) + ' 币 · ' : '') + unitStr(p) + ' 币/张</div>' +
+        '<div class="sub">' + priceStr(p) + ' 币 · 内含 ' + p.cards + ' 款游戏</div>' +
         '</div>';
       el.addEventListener('click', () => {
         st.packId = p.id;
