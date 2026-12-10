@@ -809,7 +809,8 @@
 
   function specialMilestones() {
     const claimed = state.milestoneClaimed || [];
-    return SPECIAL_MILESTONES.map((base) => {
+    const out = [];
+    SPECIAL_MILESTONES.forEach((base) => {
       const titleSet = !!base.titleMatcher;
       const namesReady = !titleSet || !!(POOL && POOL.namesReady());
       const pattern = base.titleMatcher === 'weekday' ? WEEKDAY_TITLE_RE : MONTH_TITLE_RE;
@@ -828,20 +829,51 @@
         : games.every((game) => game.available);
       const currentCount = games.reduce((count, game) => count + (game.owned ? 1 : 0), 0);
       const totalCount = games.length;
-      return {
-        id: 'special:' + base.id,
-        title: base.title,
-        description: base.description,
-        games,
-        currentCount,
-        totalCount,
-        namesReady,
-        talentPoints: base.talentPoints,
-        available,
-        unlocked: available && totalCount > 0 && currentCount === totalCount,
-        claimed: claimed.indexOf('special:' + base.id) >= 0,
-      };
+      const baseId = 'special:' + base.id;
+
+      if (!titleSet) {
+        out.push({
+          id: baseId,
+          title: base.title,
+          description: base.description,
+          games,
+          currentCount,
+          totalCount,
+          targetCount: totalCount,
+          namesReady,
+          talentPoints: base.talentPoints,
+          available,
+          unlocked: available && totalCount > 0 && currentCount === totalCount,
+          claimed: claimed.indexOf(baseId) >= 0,
+        });
+        return;
+      }
+
+      /* 旧版整组领取过的玩家，视为三个阶段都已领取，避免重复发放鉴赏点。 */
+      const legacyClaimed = claimed.indexOf(baseId) >= 0;
+      const stages = [{ percent: 20, points: 1 }, { percent: 50, points: 2 }, { percent: 100, points: 5 }];
+      for (const stage of stages) {
+        const id = baseId + ':' + stage.percent;
+        const targetCount = Math.ceil(totalCount * stage.percent / 100);
+        out.push({
+          id,
+          title: base.title,
+          description: base.description,
+          games,
+          currentCount,
+          totalCount,
+          targetCount,
+          stagePercent: stage.percent,
+          label: stage.percent + '%',
+          namesReady,
+          talentPoints: stage.points,
+          available,
+          unlocked: available && currentCount >= targetCount,
+          claimed: legacyClaimed || claimed.indexOf(id) >= 0,
+        });
+      }
     });
+    return out;
   }
 
   function claimSpecialMilestone(id) {
