@@ -1760,11 +1760,23 @@
 
     const nodes = document.createElement('div');
     nodes.className = 'ms-nodes';
-    nodes.style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
+    const wide = n > 12;
+    if (wide) {
+      route.classList.add('ms-route-wide');
+      const nodeWidth = 42;
+      nodes.style.width = (n * nodeWidth) + 'px';
+      nodes.style.gridTemplateColumns = 'repeat(' + n + ',' + nodeWidth + 'px)';
+      line.style.left = (nodeWidth / 2) + 'px';
+      line.style.right = 'auto';
+      line.style.width = ((n - 1) * nodeWidth) + 'px';
+    } else {
+      nodes.style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
+    }
     let selected = milestones.find((m) => m.id === selectedId);
     if (!selected) selected = milestones.find((m) => m.unlocked && !m.claimed) ||
       milestones.find((m) => !m.claimed) || milestones[milestones.length - 1];
 
+    let selectedNode = null;
     for (let i = 0; i < milestones.length; i++) {
       const m = milestones[i];
       const node = document.createElement('button');
@@ -1788,9 +1800,13 @@
       node.appendChild(dot);
       node.appendChild(text);
       nodes.appendChild(node);
+      if (m.id === selected.id) selectedNode = node;
     }
     route.appendChild(nodes);
     box.appendChild(route);
+    if (wide && selectedNode) {
+      route.scrollLeft = Math.max(0, selectedNode.offsetLeft + selectedNode.offsetWidth / 2 - route.clientWidth / 2);
+    }
     return selected;
   }
 
