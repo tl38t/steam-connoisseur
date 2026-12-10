@@ -1,8 +1,7 @@
 /* 解捆动画（生产模块）
  * 触发：ui.js 的 openOnce() 在 ECO.openBatch() 落库完成后调用 SC.unbind.play(pack, result)。
  * 职责：只做回放与交互，不碰存档、不碰币、不碰收藏 —— 事务在调用前已经结束。
- * 复用：包面走 SC.ui.paintPackBag(…, 275) 染紫；光盘走 SC.disc.paintSoloDisc，
- *       不用 demo 里那份自绘近似代码。多包连点走队列，一包播完再播下一包。
+ * 商店和解包共用盒装图，光盘沿用 SC.disc.paintSoloDisc。
  */
 (function(){
   "use strict";
@@ -14,8 +13,7 @@
   var HOLD = 800;          // 每张停留；点一下立刻走
   var STG = 80;            // 清单每行间隔
   var MASTER = 0.28;       // 合成音总音量，比游戏其它提示音低一档
-  var HUE = 275;           // 紫色封套（用户拍板）
-  var THRESHOLD = 96, MAX_LIFT = 132;
+  var THRESHOLD = 74, MAX_LIFT = 98;
   var DISC_R = 75, DISC_S = DISC_R * 2 + 8;
   var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
   var fmtY = function(cents){ return "¥" + ((cents || 0) / 100).toFixed(2); };
@@ -33,20 +31,18 @@
     '#ub-root.dark .ub-scrim{opacity:1}',
     '#ub-root .ub-stage{position:absolute;inset:0;z-index:2}',
 
-    '#ub-root .ub-shadow{position:absolute;left:195px;top:478px;width:158px;height:26px;margin-left:-79px;z-index:4;',
+    '#ub-root .ub-shadow{position:absolute;left:50%;top:calc(50% + 56px);width:158px;height:26px;margin-left:-79px;z-index:4;',
       'background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,.62),rgba(0,0,0,.26) 54%,rgba(0,0,0,0) 78%);',
       'opacity:0;transition:opacity .24s}',
     '#ub-root .ub-shadow.on{opacity:1}',
 
-    '#ub-root .ub-tray{display:none}',
-
-    '#ub-root .ub-bundle{position:absolute;left:107px;top:272px;width:176px;height:248px;z-index:6;',
+    '#ub-root .ub-bundle{position:absolute;left:calc(50% - 88px);top:calc(50% - 150px);width:176px;height:248px;z-index:6;',
       'transition:transform .32s cubic-bezier(.2,.9,.3,1),opacity .24s ease;transform-origin:50% 60%}',
     '#ub-root .ub-pd{position:absolute;left:50%;top:50%;margin:-79px 0 0 -79px;',
       'transition:transform .3s cubic-bezier(.18,.9,.28,1),opacity .3s ease;will-change:transform}',
-    '#ub-root .ub-bundle.drawing .ub-pd{opacity:.14}',
+    '#ub-root .ub-bundle .ub-pd{opacity:0;pointer-events:none}',
     '#ub-root .ub-bundle.drawing .ub-pd.lift{opacity:1}',
-    '#ub-root .ub-nameplate{position:absolute;left:50%;top:526px;width:280px;max-width:calc(100vw - 32px);min-height:48px;max-height:56px;',
+    '#ub-root .ub-nameplate{position:absolute;left:50%;top:calc(50% + 104px);width:280px;max-width:calc(100vw - 32px);min-height:48px;max-height:56px;',
       'padding:7px 12px;z-index:11;display:flex;align-items:center;justify-content:center;text-align:center;',
       'border:1px solid rgba(211,178,245,.42);border-radius:7px;',
       'background:linear-gradient(180deg,rgba(29,25,43,.97),rgba(12,12,20,.97));',
@@ -56,7 +52,7 @@
     '#ub-root .ub-nameplate span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;',
       'color:#fff;font:700 15px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.01em;',
       'text-shadow:0 1px 2px rgba(0,0,0,.7);overflow-wrap:anywhere}',
-    '#ub-root .ub-reveal-badges{position:absolute;left:108px;top:290px;z-index:19;display:flex;flex-direction:column;',
+    '#ub-root .ub-reveal-badges{position:absolute;left:calc(50% - 87px);top:calc(50% - 132px);z-index:19;display:flex;flex-direction:column;',
       'align-items:flex-start;gap:0;pointer-events:none;opacity:0;transform:translate(-4px,6px) rotate(-8deg);',
       'transition:opacity .18s,transform .18s}',
     '#ub-root .ub-reveal-badges.on{opacity:1;transform:translate(0,0) rotate(-8deg)}',
@@ -70,97 +66,27 @@
     '#ub-root .ub-rarity:after{content:"";position:absolute;left:4px;right:2px;bottom:-5px;height:1px;',
       'background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.9}',
 
-    '#ub-root .ub-wrap{position:absolute;left:107px;top:272px;width:176px;height:248px;z-index:14;pointer-events:none}',
-    '#ub-root .ub-wf{position:absolute;inset:0;overflow:hidden;border-radius:3px;',
-      'transition:transform .34s cubic-bezier(.28,.72,.4,1),opacity .3s ease}',
-    '#ub-root .ub-wf.l{clip-path:inset(0 50% 0 0)}',
-    '#ub-root .ub-wf.r{clip-path:inset(0 0 0 50%)}',
-    '#ub-root .ub-wrap.open .ub-wf.l{transform:translate(-40px,-12px) rotate(-7deg);opacity:0}',
-    '#ub-root .ub-wrap.open .ub-wf.r{transform:translate(40px,-12px) rotate(7deg);opacity:0}',
-    '#ub-root .ub-cov{position:absolute;inset:0;overflow:hidden;border-radius:3px;background:#2b2340;',
-      'box-shadow:0 12px 26px rgba(0,0,0,.55),0 0 44px rgba(0,0,0,.42) inset}',
-    '#ub-root .ub-cov canvas{display:block}',
-    '#ub-root .ub-cov:after{content:"";position:absolute;left:-30%;top:-14%;width:174%;height:74%;z-index:1;pointer-events:none;',
-      'background:linear-gradient(102deg,rgba(255,255,255,0) 33%,rgba(255,255,255,.05) 46%,',
-        'rgba(255,255,255,.115) 52%,rgba(255,255,255,.035) 59%,rgba(255,255,255,0) 73%);transform:rotate(-4deg)}',
-    '#ub-root .ub-seal{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%) rotate(-6deg);z-index:2;',
-      'padding:6px 10px 5px;border:1.5px solid rgba(206,163,244,.6);border-radius:2px;',
-      'background:linear-gradient(180deg,rgba(94,50,135,.74),rgba(40,18,68,.8));',
-      'font:800 10.5px/1 "Segoe UI",Arial,sans-serif;letter-spacing:2.6px;color:rgba(238,218,255,.96);',
-      'text-shadow:0 1px 3px rgba(0,0,0,.7);box-shadow:0 0 22px rgba(164,94,224,.34),0 0 0 3px rgba(255,255,255,.026) inset}',
-    '#ub-root .ub-seal u{display:block;margin-top:5px;text-decoration:none;text-align:center;',
-      'font:600 5.6px/1 "Segoe UI",Arial,sans-serif;letter-spacing:1.7px;color:rgba(206,170,236,.78)}',
-    '#ub-root .ub-unopened{position:absolute;left:0;right:0;top:73%;z-index:2;text-align:center;',
-      'font:600 5.8px/1 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:2.6px;',
-      'color:rgba(198,166,224,.78);text-shadow:0 1px 2px rgba(0,0,0,.6)}',
-    '#ub-root .ub-foot{position:absolute;left:0;right:0;bottom:0;height:34px;z-index:2;display:flex;align-items:center;',
-      'gap:6px;padding:0 8px;background:linear-gradient(180deg,rgba(56,43,78,.94),rgba(36,29,54,.96));',
-      'border-top:1px solid rgba(255,255,255,.1)}',
-    '#ub-root .ub-foot b{font:600 10.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#eee3f8;',
-      'overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '#ub-root .ub-foot em{margin-left:auto;flex:0 0 auto;font:600 9px/1 Consolas,monospace;color:#b69bd0;font-style:normal}',
-
-    '#ub-root .ub-band{position:absolute;left:97px;top:379px;width:196px;height:34px;z-index:30;',
-      'cursor:grab;touch-action:none;transition:transform .12s linear;will-change:transform}',
+    '#ub-root .ub-wrap{position:absolute;left:calc(50% - 140px);top:calc(50% - 104px);width:280px;height:200px;z-index:5;',
+      'pointer-events:none;transition:opacity .24s ease}',
+    '#ub-root .ub-wrap.leaving{opacity:0}',
+    '#ub-root .ub-band{position:absolute;left:calc(50% + 25px);top:calc(50% - 57px);width:67px;height:107px;z-index:30;',
+      'padding:0;border:0;background:transparent;cursor:grab;touch-action:none}',
     '#ub-root .ub-band.dragging{cursor:grabbing}',
-    '#ub-root .ub-band.burst{pointer-events:none}',
-    '#ub-root .ub-half{position:absolute;top:0;height:34px;width:98px;',
-      'background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,rgba(0,0,0,.05) 1px 3px),',
-        'linear-gradient(180deg,#d3aaf6 0%,#ac7bdd 15%,#8252bc 52%,#5d348f 86%,#45236c 100%);',
-      'box-shadow:0 0 0 1px rgba(6,20,32,.5) inset,0 3px 10px rgba(0,0,0,.48);',
-      'transition:transform .09s linear,opacity .12s}',
-    '#ub-root .ub-half:after{content:"";position:absolute;left:0;right:0;top:2px;height:10px;',
-      'background:linear-gradient(180deg,rgba(255,255,255,.36),rgba(255,255,255,0))}',
-    '#ub-root .ub-half:before{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;',
-      'background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.34))}',
-    '#ub-root .ub-half.l{left:0;border-radius:2px 0 0 2px;transform-origin:0% 50%;',
-      'clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 50%)}',
-    '#ub-root .ub-half.r{right:0;border-radius:0 2px 2px 0;transform-origin:100% 50%;',
-      'clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%)}',
-    '#ub-root .ub-half .ub-lb{position:absolute;top:0;bottom:0;width:88px;display:flex;align-items:center;',
-      'font:700 8px/1 "Segoe UI",Arial,sans-serif;letter-spacing:1.7px;color:rgba(255,255,255,.94);',
-      'text-shadow:0 1px 2px rgba(30,6,50,.6)}',
-    '#ub-root .ub-half.l .ub-lb{right:0;justify-content:center}',
-    '#ub-root .ub-half.r .ub-lb{left:14px;width:74px;justify-content:center}',
-    '#ub-root .ub-buckle{position:absolute;left:50%;top:-1px;width:24px;height:36px;margin-left:-12px;z-index:33;',
-      'border-radius:2px;display:flex;align-items:center;justify-content:center;',
-      'background:linear-gradient(180deg,#8655ad,#56317b 48%,#361c51);',
-      'box-shadow:0 0 0 1px rgba(20,6,32,.6),0 2px 7px rgba(0,0,0,.5),0 1px 0 rgba(220,178,250,.34) inset}',
-    '#ub-root .ub-buckle:after{content:"";width:3px;height:22px;border-radius:2px;',
-      'background:linear-gradient(180deg,rgba(0,0,0,.66),rgba(255,255,255,.22))}',
-    '#ub-root .ub-pull{position:absolute;left:50%;top:33px;width:24px;height:28px;margin-left:-12px;z-index:34;display:flex;justify-content:center}',
-    '#ub-root .ub-pull:before{content:"";position:absolute;inset:-13px}',
-    '#ub-root .ub-tail{display:block;width:22px;height:26px;',
-      'background:linear-gradient(180deg,#ac7bdd,#8252bc 58%,#5d348f);',
-      'clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%);',
-      'box-shadow:0 1px 0 rgba(255,255,255,.22) inset;transition:height .1s linear}',
-    '#ub-root .ub-band.dragging .ub-tail{background:linear-gradient(180deg,#e4c4ff,#a878dd 58%,#7146a6)}',
-    '#ub-root .ub-band.spring .ub-half{transition:transform .26s cubic-bezier(.3,1.4,.4,1),opacity .2s}',
-    '#ub-root .ub-band.burst .ub-half{transition:transform .32s cubic-bezier(.3,.8,.4,1),opacity .32s ease}',
-    '#ub-root .ub-band.burst .ub-half.l{transform-origin:100% 50%;transform:translate(-134px,64px) rotate(-33deg);opacity:0}',
-    '#ub-root .ub-band.burst .ub-half.r{transform-origin:0% 50%;transform:translate(136px,78px) rotate(27deg);opacity:0}',
-    '#ub-root .ub-band.burst .ub-pull,#ub-root .ub-band.burst .ub-buckle{opacity:0}',
-    '#ub-root .ub-stress{position:absolute;left:50%;top:-2px;width:78px;height:38px;margin-left:-39px;z-index:32;',
-      'opacity:0;transition:opacity .1s;pointer-events:none}',
-    '#ub-root .ub-stress:before,#ub-root .ub-stress:after{content:"";position:absolute;top:0;bottom:0;width:2px;',
-      'background:linear-gradient(180deg,rgba(255,255,255,0),#fff,rgba(255,255,255,0));',
-      'box-shadow:0 0 3px rgba(255,255,255,.75),1px 0 0 rgba(0,0,0,.45)}',
-    '#ub-root .ub-stress:before{left:0}',
-    '#ub-root .ub-stress:after{right:0}',
+    '#ub-root .ub-band.burst{pointer-events:none;visibility:hidden}',
 
-    '#ub-root .ub-prog{position:absolute;left:0;right:0;top:588px;display:flex;justify-content:center;',
+    '#ub-root .ub-prog{position:absolute;left:0;right:0;top:calc(50% + 166px);display:flex;justify-content:center;',
       'align-items:center;gap:8px;z-index:8;opacity:0;transition:opacity .2s}',
     '#ub-root .ub-prog.on{opacity:1}',
     '#ub-root .ub-prog i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.18);',
       'transition:background .18s,box-shadow .18s,transform .18s}',
     '#ub-root .ub-prog i.on{background:#a4d007;box-shadow:0 0 0 3px rgba(164,208,7,.15);transform:scale(1.18)}',
-    '#ub-root .ub-hint{position:absolute;left:0;right:0;top:614px;text-align:center;font-size:12px;color:#8d8299;',
+    '#ub-root .ub-hint{position:absolute;left:0;right:0;top:calc(50% + 192px);text-align:center;font-size:12px;color:#8d8299;',
       'line-height:1.75;transition:opacity .18s;z-index:6}',
     '#ub-root .ub-hint.up{color:#c9a2f0}',
     '#ub-root .ub-hint.hidden{opacity:0}',
     '#ub-root .ub-hint b{color:#e2d6ec;font-weight:600}',
     '#ub-root .ub-hint svg{display:block;margin:0 auto 7px;width:20px;height:20px;opacity:.85}',
-    '#ub-root .ub-tap{position:absolute;left:0;right:0;top:614px;text-align:center;z-index:7;',
+    '#ub-root .ub-tap{position:absolute;left:0;right:0;top:calc(50% + 192px);text-align:center;z-index:7;',
       'font:500 11.5px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;color:#b3a2c4;',
       'opacity:0;transition:opacity .22s;pointer-events:none}',
     '#ub-root .ub-tap.on{opacity:1}',
@@ -243,15 +169,9 @@
     '<div class="ub-stage">',
       '<button class="ub-skip" type="button">跳过<i>›</i></button>',
       '<div class="ub-shadow"></div>',
-      '<div class="ub-tray"></div>',
       '<div class="ub-bundle"></div>',
-      '<div class="ub-wrap"><div class="ub-wf l"></div><div class="ub-wf r"></div></div>',
-      '<div class="ub-band">',
-        '<div class="ub-half l"><span class="ub-lb">BUNDLE</span></div>',
-        '<div class="ub-half r"><span class="ub-lb">BUNDLE</span></div>',
-        '<div class="ub-stress"></div><div class="ub-buckle"></div>',
-        '<div class="ub-pull"><span class="ub-tail"></span></div>',
-      '</div>',
+      '<canvas class="ub-wrap" aria-hidden="true"></canvas>',
+      '<button class="ub-band" type="button" tabindex="-1" aria-label="扯断封签"></button>',
       '<div class="ub-prog"></div>',
       '<div class="ub-reveal-badges" aria-hidden="true"><span class="ub-new">NEW!</span><b class="ub-rarity"></b></div>',
       '<div class="ub-nameplate" aria-live="polite"><span></span></div>',
@@ -260,7 +180,7 @@
         '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true">',
           '<path d="M10 17V4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
           '<path d="M4.5 9.5L10 4L15.5 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
-        '</svg>按住<b>丝带任意处</b>向上拉，解开捆带',
+        '</svg>按住<b>封签</b>向上拉，扯断封签',
       '</div>',
     '</div>',
     '<div class="ub-dim"></div>',
@@ -281,10 +201,8 @@
 
   var q = function(sel){ return root.querySelector(sel); };
   var el = {
-    stage: q('.ub-stage'), bundle: q('.ub-bundle'), tray: q('.ub-tray'),
-    wrap: q('.ub-wrap'), wfL: q('.ub-wf.l'), wfR: q('.ub-wf.r'),
-    band: q('.ub-band'), halfL: q('.ub-half.l'), halfR: q('.ub-half.r'),
-    tail: q('.ub-tail'), stress: q('.ub-stress'), hint: q('.ub-hint'),
+    stage: q('.ub-stage'), bundle: q('.ub-bundle'), wrap: q('.ub-wrap'),
+    band: q('.ub-band'), hint: q('.ub-hint'),
     shadow: q('.ub-shadow'), prog: q('.ub-prog'), tap: q('.ub-tap'),
     skip: q('.ub-skip'), dim: q('.ub-dim'), sheet: q('.ub-sheet'),
     cnt: q('.ub-cnt'), pgf: q('.ub-pg i'), rows: q('.ub-rows'),
@@ -435,46 +353,29 @@
   function isDup(j){ return !!(job.result.drawNew && !job.result.drawNew[j]); }
 
   /* ---------- 搭建每一包 ---------- */
-  function coverHTML(){
-    return '<div class="ub-cov"></div>' +
-      '<div class="ub-seal">SEALED<u>DISC PACK</u></div>' +
-      '<div class="ub-unopened">未 启 封</div>' +
-      '<div class="ub-foot"><b></b><em></em></div>';
-  }
-  function buildCover(){
-    var html = coverHTML();
-    el.wfL.innerHTML = html;
-    el.wfR.innerHTML = html;
-    /* 两份封套各画一份同一个包：paintPackBag 是生产绘制，染成紫色 */
-    [el.wfL, el.wfR].forEach(function(half){
-      var cov = half.querySelector('.ub-cov');
-      var cv = document.createElement('canvas');
-      cov.insertBefore(cv, cov.firstChild);
-      if (SC.ui && SC.ui.paintPackBag && job.pack){
-        try { SC.ui.paintPackBag(cv, job.pack.id, 176, 248, HUE); } catch(e){}
-      } else {
-        var g = cv.getContext('2d');
-        cv.width = 176; cv.height = 248;
-        g.fillStyle = '#2b2340'; g.fillRect(0,0,176,248);
-      }
-    });
-    var footL = el.wfL.querySelectorAll('.ub-foot b')[0],
-        footR = el.wfR.querySelectorAll('.ub-foot b')[0];
-    var nm = job.pack ? job.pack.name : '光盘补充包';
-    if (footL) footL.textContent = nm;
-    if (footR) footR.textContent = nm;
-    var emL = el.wfL.querySelectorAll('.ub-foot em')[0],
-        emR = el.wfR.querySelectorAll('.ub-foot em')[0];
-    var meta = n + ' 张 · ' + paidOf(job.pack) + ' 币';
-    if (emL) emL.textContent = meta;
-    if (emR) emR.textContent = meta;
-    el.wrap.classList.remove('open');
+  function paintCase(pull, snap, open){
+    SC.ui.paintPackStack(el.wrap, job.pack && job.pack.id, 280, 200, { pull: pull, snap: snap, open: open });
   }
 
-  function discPile(i){
-    var c = i - (n-1)/2;
-    return 'translate(' + (c*2.2).toFixed(1) + 'px,' + (c*5.6).toFixed(1) + 'px) rotate(' + (c*0.9).toFixed(1) + 'deg)';
+  function animateCase(my){
+    return new Promise(function(resolve){
+      var start;
+      var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function frame(now){
+        if (my !== gen){ resolve(); return; }
+        if (start === undefined) start = now;
+        var elapsed = reduced ? 510 : now - start;
+        var snap = Math.min(1, elapsed / 290);
+        var hinge = Math.max(0, Math.min(1, (elapsed - 105) / 405));
+        var ease = function(v){ return 1 - Math.pow(1-v, 3); };
+        paintCase(lift / MAX_LIFT * (1 - snap), ease(snap), ease(hinge));
+        if (elapsed < 510) requestAnimationFrame(frame);
+        else resolve();
+      }
+      requestAnimationFrame(frame);
+    });
   }
+
   function buildDiscs(){
     el.bundle.innerHTML = '';
     DISCS = [];
@@ -482,7 +383,7 @@
       var cv = document.createElement('canvas');
       cv.className = 'ub-pd';
       cv.style.zIndex = String(20 - i);
-      cv.style.transform = discPile(i);
+      cv.style.transform = DISC_WAIT;
       try {
         if (SC.disc && SC.disc.paintSoloDisc) SC.disc.paintSoloDisc(cv, draws[i], DISC_R, false);
       } catch(e){}
@@ -554,11 +455,9 @@
   function resetStage(){
     state = 'bound'; lift = 0; drag = null;
     gen++; advance = null; pendingAdvance = false;
-    el.band.classList.remove('burst','spring','dragging');
-    el.band.style.transform = '';
-    el.halfL.style.transform = ''; el.halfR.style.transform = '';
-    el.tail.style.height = '';
-    el.stress.style.opacity = ''; el.stress.style.transform = '';
+    el.band.classList.remove('burst','dragging');
+    el.band.tabIndex = 0;
+    el.wrap.classList.remove('leaving');
     el.bundle.style.transition = 'none';
     el.bundle.style.transform = 'scale(1)';
     el.bundle.style.opacity = '1'; el.bundle.style.display = '';
@@ -566,36 +465,30 @@
     activeReveal = -1;
     el.nameText.textContent = ''; el.nameplate.title = ''; el.nameplate.classList.remove('on');
     el.revealBadges.classList.remove('on'); el.newTag.classList.remove('on'); el.rarityTag.textContent = '';
-    el.tray.classList.remove('on'); el.tray.style.transition = ''; el.tray.style.opacity = '';
     el.shadow.classList.remove('on');
     el.hint.classList.remove('hidden','up');
     el.hint.innerHTML = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
       '<path d="M10 17V4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
       '<path d="M4.5 9.5L10 4L15.5 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '</svg>按住<b>丝带任意处</b>向上拉，解开捆带';
+      '</svg>按住<b>封签</b>向上拉，扯断封签';
     el.hint.dataset.dirty = '0';
     el.prog.classList.remove('on'); el.prog.innerHTML = '';
     el.tap.classList.remove('on'); el.skip.classList.remove('on');
     el.dim.classList.remove('on'); el.sheet.classList.remove('open');
     root.classList.remove('dark');
-    buildDiscs(); buildCover(); renderRows();
+    buildDiscs(); paintCase(0, 0, 0); renderRows();
     void el.bundle.offsetWidth;
   }
 
   /* ---------- 交互 ---------- */
   function setLift(px){
     lift = Math.max(0, Math.min(px, MAX_LIFT));
-    var v = lift / MAX_LIFT, deg = lift * 0.20;
-    el.halfL.style.transform = 'rotate(' + (-deg).toFixed(2) + 'deg)';
-    el.halfR.style.transform = 'rotate(' + deg.toFixed(2) + 'deg)';
-    el.tail.style.height = Math.max(6, 26 - lift*0.15).toFixed(1) + 'px';
-    el.bundle.style.transform = 'scale(' + (1 - v*0.014).toFixed(4) + ')';
-    el.stress.style.opacity = (v*0.95).toFixed(2);
-    el.stress.style.transform = 'scaleX(' + (1 + v*0.1).toFixed(3) + ')';
+    var v = lift / MAX_LIFT;
+    paintCase(v, 0, 0);
     if (lift > 12){
       el.hint.classList.add('up'); el.hint.dataset.dirty = '1';
       el.hint.textContent = lift < THRESHOLD
-        ? '继续向上拉 · ' + Math.round(lift) + ' / ' + THRESHOLD + ' px'
+        ? '继续向上拉'
         : '松手即崩断';
     } else {
       el.hint.classList.remove('up');
@@ -607,42 +500,42 @@
     el.hint.innerHTML = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
       '<path d="M10 17V4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
       '<path d="M4.5 9.5L10 4L15.5 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '</svg>按住<b>丝带任意处</b>向上拉，解开捆带';
+      '</svg>按住<b>封签</b>向上拉，扯断封签';
   }
   function onDown(e){
-    if (state !== 'bound' && state !== 'tension') return;
+    if (state !== 'bound' || e.button !== 0) return;
     state = 'tension';
-    drag = { y: e.clientY, base: lift };
+    drag = { x: e.clientX, y: e.clientY, base: lift, distance: 0, id: e.pointerId };
     el.band.classList.add('dragging');
     SFX.unlock(); SFX.startTension();
     if (el.band.setPointerCapture) { try { el.band.setPointerCapture(e.pointerId); } catch(err){} }
     e.preventDefault();
   }
   function onMove(e){
-    if (!drag) return;
-    setLift(drag.base + (drag.y - e.clientY) * 1.15);
+    if (!drag || drag.id !== e.pointerId) return;
+    var delta = drag.y - e.clientY;
+    drag.distance = Math.max(drag.distance, Math.abs(delta), Math.abs(drag.x - e.clientX));
+    setLift(drag.base + delta * 1.15);
   }
-  function onUp(){
-    if (!drag) return;
+  function onUp(e){
+    if (!drag || drag.id !== e.pointerId) return;
+    var tap = drag.distance < 8;
     drag = null;
     suppressClick = true;
     setTimeout(function(){ suppressClick = false; }, 340);
     el.band.classList.remove('dragging');
-    if (lift >= THRESHOLD){ burst(); }
-    else {
-      SFX.stopTension();
-      el.band.classList.add('spring'); setLift(0);
-      setTimeout(function(){ el.band.classList.remove('spring'); }, 300);
-      state = 'bound';
-    }
+    if (e.type !== 'pointercancel' && lift >= THRESHOLD){ burst(); return; }
+    SFX.stopTension();
+    state = 'bound';
+    setLift(0);
+    if (e.type !== 'pointercancel' && tap) autoTear();
   }
   el.band.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
   el.band.addEventListener('click', function(){
-    if (suppressClick || state !== 'bound') return;
-    autoTear();
+    if (!suppressClick && state === 'bound') autoTear();
   });
   el.stage.addEventListener('pointerdown', function(){
     if (state !== 'draw') return;
@@ -667,7 +560,8 @@
   }
 
   /* ---------- 逐张 ---------- */
-  var DISC_ON = 'translate(0px,-18px) scale(1.22) rotate(-2.5deg)';
+  var DISC_WAIT = 'translate(0px,45px) scale(.68,.26) rotate(-9deg)';
+  var DISC_ON = 'translate(0px,-58px) scale(1.15) rotate(-2.5deg)';
   var DISC_OFF = 'translate(0px,46px) scale(.86) rotate(4deg)';
   function progReset(){
     el.prog.innerHTML = '';
@@ -739,26 +633,18 @@
     var my = ++gen;
     pendingAdvance = false;
     SFX.stopTension(); SFX.snap();
-    el.band.style.transform = '';
-    el.stress.style.opacity = '0';
     el.band.classList.add('burst');
     el.hint.classList.add('hidden');
-    root.classList.add('dark');
-    setTimeout(function(){ SFX.whip(-1); }, 55);
-    setTimeout(function(){ SFX.whip(1); }, 130);
+    setTimeout(function(){ if (my === gen) SFX.whip(-1); }, 55);
+    setTimeout(function(){ if (my === gen) SFX.whip(1); }, 130);
 
-    await sleep(180);
-    if (my !== gen) return;
-    el.wrap.classList.add('open');
-    el.tray.classList.add('on');
-    SFX.tear();
-
-    await sleep(320);
+    el.skip.classList.add('on');
+    setTimeout(function(){ if (my === gen) SFX.tear(); }, 180);
+    await animateCase(my);
     if (my !== gen) return;
     state = 'draw';
     progReset(); el.prog.classList.add('on');
     el.bundle.classList.add('drawing');
-    el.skip.classList.add('on');
 
     for (var i=0;i<n;i++){
       await riseOne(i, my);
@@ -770,7 +656,7 @@
     await openSheet();
     if (my !== gen) return;
     el.bundle.style.transition = 'opacity .34s ease'; el.bundle.style.opacity = '0';
-    el.tray.style.transition = 'opacity .34s ease'; el.tray.style.opacity = '0';
+    el.wrap.classList.add('leaving');
     el.prog.classList.remove('on'); el.shadow.classList.remove('on');
     await sleep(300);
     if (my !== gen) return;
@@ -785,9 +671,8 @@
     el.skip.classList.remove('on'); el.tap.classList.remove('on');
     el.prog.classList.remove('on');
     Array.prototype.forEach.call(el.prog.children, function(c){ c.classList.remove('on'); });
-    el.wrap.classList.add('open'); el.shadow.classList.remove('on');
+    el.wrap.classList.add('leaving'); el.shadow.classList.remove('on');
     SFX.stash();
-    el.tray.style.transition = 'opacity .18s ease'; el.tray.style.opacity = '0';
     DISCS.forEach(function(c){
       c.style.transition = 'transform .18s ease, opacity .18s ease';
       c.style.transform = DISC_OFF; c.style.opacity = '0';
@@ -824,6 +709,7 @@
   function finishOne(){
     gen++;
     SFX.stopTension();
+    el.band.tabIndex = -1;
     root.classList.remove('on','dark');
     var f = onDone; onDone = null;
     if (f) f();
@@ -838,7 +724,7 @@
     if (!n){ next(); return; }
     onDone = next;
     resetStage();
-    root.classList.add('on');
+    root.classList.add('on','dark');
     state = 'bound';
   }
   function play(pack, result){
