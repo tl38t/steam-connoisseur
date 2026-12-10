@@ -496,6 +496,20 @@
     el.ledger.classList.remove('in');
   }
 
+  function refreshNames(){
+    if (!busy || !job) return;
+    var rows = el.rows.querySelectorAll('.ub-row');
+    for (var i=0;i<rows.length && i<n;i++){
+      var name = nameOf(draws[i]);
+      var label = rows[i].querySelector('.ub-nm');
+      if (label) label.textContent = name;
+      rows[i].title = '查看「' + name + '」详情';
+      if (DISCS[i] && SC.disc && SC.disc.paintSoloDisc){
+        try { SC.disc.paintSoloDisc(DISCS[i], draws[i], DISC_R, true); } catch(e){}
+      }
+    }
+  }
+
   function resetStage(){
     state = 'bound'; lift = 0; drag = null;
     gen++; advance = null; pendingAdvance = false;
@@ -782,6 +796,7 @@
 
   SC.unbind = {
     play: play,
+    refreshNames: refreshNames,
     mute: function(m){ SFX.mute(m); },
     isMuted: function(){ return SFX.isMuted(); },
     /* 取证用：当前是否正在播放 */
