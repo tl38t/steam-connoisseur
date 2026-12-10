@@ -1806,7 +1806,7 @@
       const node = document.createElement('button');
       node.type = 'button';
       node.className = 'ms-node' + (m.claimed ? ' claimed' : m.unlocked ? ' ready' : '') +
-        (m.id === selected.id ? ' selected' : '');
+        (selected && m.id === selected.id ? ' selected' : '');
       node.dataset.milestoneSelect = m.id;
       node.dataset.milestoneKind = kind;
       const rewardLabel = m.talentPoints
