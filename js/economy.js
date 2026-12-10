@@ -890,7 +890,7 @@
       const totalCount = games.length;
       const baseId = 'special:' + base.id;
 
-      if (!titleSet) {
+      if (!dynamicSet) {
         out.push({
           id: baseId,
           title: base.title,
@@ -899,7 +899,6 @@
           currentCount,
           totalCount,
           targetCount: totalCount,
-          label: namedSet ? '全收' : undefined,
           namesReady,
           talentPoints: base.talentPoints,
           available,
@@ -909,8 +908,8 @@
         return;
       }
 
-      /* 旧版整组领取过的玩家，视为三个阶段都已领取，避免重复发放鉴赏点。 */
-      const legacyClaimed = claimed.indexOf(baseId) >= 0;
+      /* 旧版星期/月名整组领取过的玩家，视为三个阶段都已领取，避免重复发放鉴赏点。 */
+      const legacyClaimed = titleSet && claimed.indexOf(baseId) >= 0;
       const stages = [{ percent: 20, points: 1 }, { percent: 50, points: 2 }, { percent: 100, points: 5 }];
       for (const stage of stages) {
         const id = baseId + ':' + stage.percent;
