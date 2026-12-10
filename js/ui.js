@@ -440,25 +440,45 @@
 
     const typeBadge = DISC.typeBadgeInfo(id);
     const hue = PACK_HUE[id] ?? 205;
-    const scale = motion ? width / 280 : Math.min(width / 240, height / 174);
+    const boxCount = id === 'bulk20' ? 9 : id === 'bulk' ? 6 : 3;
+    const extraBoxes = boxCount - 3; // The base illustration already contains three.
+    const spineHeight = 14;
+    const extraHeight = extraBoxes * spineHeight;
+    const stageScale = width / 280;
+    const zoom = boxCount === 9 ? .74 : boxCount === 6 ? .87 : 1;
+    const scale = motion ? stageScale * zoom : Math.min(width / 240, height / (174 + extraHeight));
+    const centerY = motion ? 100 * stageScale + 55 * (stageScale - scale)
+      : height / 2 - (86 + extraHeight / 2) * scale;
     const open = caseOpen.naturalWidth ? motion?.open || 0 : 0;
     const pull = motion?.pull || 0;
     const snap = motion?.snap || 0;
     const shake = Math.sin(snap * Math.PI * 3) * (1 - snap) * 4;
 
     ctx.save();
-    ctx.translate(width / 2, motion ? 100 * scale : height / 2 - 86 * scale);
+    ctx.translate(width / 2, centerY);
     ctx.scale(scale, scale);
     ctx.translate(-140 + shake, 0);
     ctx.filter = hue === 205 ? 'none' : 'hue-rotate(' + (hue - 205) + 'deg)';
 
     const left = 27, top = -97, spriteWidth = 226, spriteHeight = 257;
+    function drawExtraSpines(sprite) {
+      const pixelWidth = sprite.naturalWidth || sprite.width;
+      const pixelHeight = sprite.naturalHeight || sprite.height;
+      // The lowest case provides a complete spine with its top seam and latch.
+      const fromY = Math.round(pixelHeight * .915);
+      for (let i = 0; i < extraBoxes; i++) {
+        ctx.drawImage(sprite, 0, fromY, pixelWidth, pixelHeight - fromY,
+          left, top + spriteHeight + i * spineHeight - 1, spriteWidth, spineHeight + 1);
+      }
+    }
+
     const hingeY = 14;
     const flip = Math.min(1, Math.max(0, (open - .08) / .24));
     if (open > 0) {
       // Base and tray stay in place while the illustrated lid unfolds from the hinge.
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, hingeY, 280, 200); ctx.clip();
+      ctx.beginPath(); ctx.rect(0, hingeY, 280, 200 + extraHeight); ctx.clip();
+      drawExtraSpines(caseOpen);
       ctx.drawImage(caseOpen, left, top, spriteWidth, spriteHeight);
       ctx.restore();
 
@@ -472,16 +492,17 @@
     }
     if (flip < 1) {
       ctx.globalAlpha = 1 - flip;
+      let sprite = caseClosed;
       if (typeBadge?.solid || DISC.hasPackSilhouette?.(id)) {
-        ctx.filter = 'none';
         let artwork = null;
         try { artwork = printedCase(id, hue, Boolean(motion)); } catch (_) {}
-        // If the offscreen print layer fails on a device, keep the full case visible.
-        ctx.drawImage(hasVisibleCaseBody(artwork) ? artwork : caseClosed,
-          left, top, spriteWidth, spriteHeight);
-      } else {
-        ctx.drawImage(caseClosed, left, top, spriteWidth, spriteHeight);
+        if (hasVisibleCaseBody(artwork)) {
+          sprite = artwork;
+          ctx.filter = 'none';
+        }
       }
+      drawExtraSpines(sprite);
+      ctx.drawImage(sprite, left, top, spriteWidth, spriteHeight);
       ctx.globalAlpha = 1;
     }
     ctx.filter = 'none';
@@ -501,7 +522,7 @@
       ctx.globalAlpha = 1 - snap;
       strip([[174,12-lift-drift],[200,12-lift-drift],[210+drift,split-drift],[180+drift,split-drift]],
         '#3d546c', '#26374b');
-      strip([[180-drift*.4,split+drift],[210-drift*.4,split+drift],[218-drift,158+drift],[187-drift,158+drift]],
+      strip([[180-drift*.4,split+drift],[210-drift*.4,split+drift],[218-drift,158+extraHeight+drift],[187-drift,158+extraHeight+drift]],
         '#314960', '#202e3e');
       roundRect(ctx, 173 + drift, 7 - lift - drift, 22, 12, 3);
       ctx.fillStyle = 'hsl(' + hue + ',59%,72%)';
