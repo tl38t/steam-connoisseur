@@ -624,9 +624,10 @@
       showResult(p, r);          // unbind.js 未加载时的兜底
     }
     invalidateCollect();
-    if (r.newCount === 0) {
-      toast('全是重复卡，返还 ' + Math.round(r.refunded) + ' 币', 1600);
-    }
+    const notices = [];
+    if (r.giftPacks) notices.push('鉴赏家升级，免费开启礼盒 ' + r.giftPacks + ' 包');
+    if (r.newCount === 0) notices.push('全是重复卡，返还 ' + Math.round(r.refunded) + ' 币');
+    if (notices.length) toast(notices.join(' · '), 3200);
   }
 
   /* 大卡：单张包（稀有 / 名人）沿用原来的主视觉 */
