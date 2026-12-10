@@ -503,6 +503,7 @@
   window.SC.disc = {
     MEDIA, drawDiscAt, drawBackdrop, paintArt, paintSoloDisc, nameOf,
     typeBadgeInfo, primaryTypeBadge, drawTypeBadge, drawTypeSilhouette,
+    typeSilhouettePath: (id) => TYPE_SILHOUETTES[id] || PACK_SILHOUETTES[id] || null,
     hasPackSilhouette: (id) => typeof Path2D !== 'undefined' && Boolean(PACK_SILHOUETTES[id]),
     setSkin, onSkinChange, skinReady: () => SKIN.ready,
   };

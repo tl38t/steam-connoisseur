@@ -355,13 +355,6 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 #curator .thead b{font:700 12.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#dbe6ef}
 #curator .thead span{font:400 10px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#7f95aa}
 #curator .thead em{margin-left:auto;font:400 9.5px/1 "Segoe UI",sans-serif;color:#5b6f83;font-style:normal}
-#curator .tgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
-#curator .tg{position:relative;min-width:0;height:30px;border-radius:3px;border:1px solid #26343f;background:#121a24;color:#7f95aa;display:flex;align-items:center;justify-content:center;font:700 9.5px/1 "Segoe UI",sans-serif;cursor:pointer;padding:0 1px;font-variant-numeric:tabular-nums}
-#curator .tg:active{transform:scale(.95)}
-#curator .tg.owned{background:#1c3f5e;border-color:#3d7fb8;color:#cbe4f7}
-#curator .tg.ready{background:#244a2f;border-color:#4a9a5c;color:#c9f0d2}
-#curator .tg.locked{opacity:.55;cursor:default}
-#curator .tg.maxed{background:#3a2f10;border-color:#8a6d1f;color:#f2d97a}
 #curator .ms-groups{display:flex;gap:5px;margin:9px 12px 0}
 #curator .ms-group{flex:1;padding:7px 8px;border:1px solid #2a3947;border-radius:12px;background:#121a24;color:#8296aa;font:600 10px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
 #curator .ms-group.on{border-color:#4c8fbd;background:#1c3f5e;color:#d6edfb}
@@ -446,6 +439,170 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 #boot{position:absolute;inset:0;z-index:90;background:#171d25;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-size:12px;color:#7f95aa}
 #boot.off{display:none}
 #boot b{color:#66c0f4;font-weight:600;font-size:13px}
+  #sm-sky { position: absolute; inset: 0; touch-action: none; display: block; }
+
+  /* ---------- 缩放控件 ---------- */
+  #sm-zoomctl {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 20;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #sm-zoomctl button {
+    width: 40px; height: 40px; font-size: 19px; line-height: 1; color: #9fb2c6;
+    background: #0b1420d9; border: 1px solid #1d2a3d; border-radius: 10px;
+    backdrop-filter: blur(6px); cursor: pointer;
+  }
+  #sm-zoomctl button:active { background: #16243a; color: #e8f0f8; }
+
+  /* ---------- 底部卡片 ---------- */
+  #sm-card {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: linear-gradient(#0e1826fd, #0a121cfd);
+    border-top: 1px solid #24374f; border-radius: 16px 16px 0 0;
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -18px 40px #0009;
+    transform: translateY(0); transition: transform .22s cubic-bezier(.2,.8,.3,1);
+  }
+  #sm-card.hide { transform: translateY(110%); }
+  #sm-card .grip { width: 38px; height: 4px; border-radius: 2px; background: #2b425e; margin: 0 auto 10px; }
+  #sm-card .hd { display: flex; align-items: center; gap: 8px; }
+  #sm-card .tag {
+    font-size: 10px; padding: 2px 7px; border-radius: 5px;
+    border: 1px solid currentColor; opacity: .85;
+  }
+  #sm-card h3 { margin: 0; font-size: 16px; font-weight: 600; color: #edf4fb; }
+  #sm-card .lvbadge {
+    margin-left: auto; font-size: 12px; color: #9fb2c6; font-variant-numeric: tabular-nums;
+  }
+  #sm-card .desc { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #8fa3b8; }
+  #sm-card .bar {
+    margin: 10px 0 0; height: 5px; border-radius: 3px; background: #16243a; overflow: hidden;
+  }
+  #sm-card .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #4b8fc4, #e0b855); }
+  #sm-card .meta { display: flex; gap: 14px; margin: 9px 0 0; font-size: 11px; color: #7b8fa3; }
+  #sm-card .meta b { color: #cfdcea; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #sm-card .btns { display: flex; gap: 9px; margin: 12px 0 0; }
+  #sm-card button {
+    font: inherit; font-size: 14px; border-radius: 10px; padding: 11px 14px;
+    cursor: pointer; border: 1px solid #24374f; background: #14203180; color: #cfdcea;
+  }
+  #sm-card button#sm-buy { flex: 1; font-weight: 600; }
+  #sm-card button#sm-buy.ok {
+    background: linear-gradient(#2b6ea8, #245a8a); border-color: #3d84c2; color: #f2f8ff;
+  }
+  #sm-card button#sm-buy.ok:active { filter: brightness(1.15); }
+  #sm-card button#sm-buy.no { color: #6f8296; }
+  #sm-card button#sm-close { width: 58px; }
+  #sm-card .lockline {
+    margin: 9px 0 0; font-size: 11px; color: #d98a5a;
+  }
+
+  /* ---------- 星图 ---------- */
+  #sm-links path { fill: none; stroke: #1c2b3f; stroke-width: 1.2; }
+  #sm-links path.sec { fill: #8fa3b8; stroke: none; }
+  #sm-links path.lit { stroke: #2c4c70; stroke-width: 1.4; }
+  #sm-links path.eye { stroke-dasharray: 4 5; }
+  #sm-links path.eye.lit { stroke: #5ed6a8; }
+
+  .sm-nd { cursor: pointer; }
+  .sm-nd .halo { opacity: 0; transition: opacity .18s; }
+  .sm-nd .base { fill: #0b1420; stroke-width: 1.6; }
+  .sm-nd .ring { fill: none; stroke: #6f8296; stroke-width: 2.2; stroke-linecap: round; opacity: .55; }
+  .sm-nd .hit { fill: transparent; }
+  .sm-nd text { font-family: inherit; text-anchor: middle; }
+  .sm-nd .lv { font-size: 14px; fill: #dae6f2; font-weight: 600; }
+  .sm-nd .ok { font-size: 19px; fill: #e0b855; font-weight: 700; }
+  .sm-nd .lock { font-size: 10px; fill: #6b7e92; }
+  .sm-nd .plus { font-size: 19px; fill: #7b8fa3; font-weight: 300; }
+
+  .sm-nd.dim { opacity: .4; }
+  .sm-nd.dim .ring { opacity: .22; }
+  .sm-nd.ready .base { stroke-width: 2; }
+  .sm-nd.ready .ring { opacity: .85; }
+
+  /* 可点节点：光晕呼吸，提示「现在就能升」。用 opacity + transform 走合成层，
+     相位靠内联 animation-delay 错开，避免整屏同频闪。 */
+  .sm-nd.ready .halo {
+    opacity: .16;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: smHaloBreathe 2.1s ease-in-out infinite;
+  }
+  @keyframes smHaloBreathe {
+    0%, 100% { opacity: .07; transform: scale(.9); }
+    50%      { opacity: .30; transform: scale(1.14); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sm-nd.ready .halo { animation: none; opacity: .16; }
+  }
+  .sm-nd.max .ring { stroke: #e0b855; opacity: .95; }
+  .sm-nd.max .base { stroke-width: 2.2; }
+  .sm-nd.sel .halo { opacity: .22; animation: none; }
+  .sm-nd.sel .base { stroke-width: 2.6; }
+
+  .sm-nd-core .base { fill: #12100a; stroke: #e0b855; stroke-width: 2; }
+  .sm-nd-core .ring { stroke: #e0b855; opacity: .3; }
+  .sm-nd-core .halo { fill: #e0b855; opacity: .1; }
+  .sm-nd-core .coreT { font-size: 12px; fill: #a8935c; letter-spacing: .1em; }
+  .sm-nd-core .coreL { font-size: 19px; fill: #e0b855; font-weight: 700; }
+
+  #sm-labels text {
+    font-family: inherit; pointer-events: none;
+    paint-order: stroke; stroke: #060a12; stroke-width: 3px; stroke-linejoin: round;
+  }
+
+  /* 光碟刻轨视觉稿 */
+  #sm-sky{background:radial-gradient(ellipse at 50% 45%,#1c302e33,transparent 48%),linear-gradient(154deg,#0d151f,#141f2c 55%,#101820)}
+  #sm-zoomctl{right:12px;top:36%;gap:6px}
+  #sm-zoomctl button{width:34px;height:36px;border:1px solid #345066;border-radius:6px;background:#142231;color:#bdcde0}
+  #sm-stars{opacity:.45}
+  .sm-track{fill:none;stroke:#7695a6;opacity:.18;stroke-width:1;vector-effect:non-scaling-stroke}
+  .sm-track.dotted{stroke-dasharray:2 6;opacity:.14}
+  #sm-links path.lk{stroke:#476074;stroke-width:1;vector-effect:non-scaling-stroke;opacity:.35}
+  #sm-links path.lk.lit{stroke:#647e8d;opacity:.62}
+  #sm-links path.lk.route{stroke:var(--beam,#9acbdc);stroke-width:1.6;opacity:.92}
+  .sm-nd .base{fill:#1c2d3b;stroke:#7293a8;stroke-width:1.5}
+  .sm-nd.dim{opacity:.64}
+  .sm-nd.route-node{opacity:1}
+  .sm-nd .ring{stroke:#b4ceda;stroke-width:3}
+  .sm-nd .glyph{fill:#dbe5df;pointer-events:none}
+  .sm-nd .badge{fill:#223345;fill:color-mix(in srgb,var(--ink) 23%,#192735);stroke:var(--ink);stroke-width:2}
+  .sm-nd .pack-base{fill:#202e3a;stroke:#627789;stroke-width:1.7}
+  .sm-nd.ready .pack-base,.sm-nd.route-node .pack-base{stroke:var(--ink)}
+  .sm-nd-pack .glyph{fill:#e5e8db}
+  .sm-nd.dim .glyph{fill:#b5c3c9}
+  .sm-nd .active-outline{fill:none;stroke:var(--ink);stroke-width:2.5;opacity:0}
+  .sm-nd.sel .active-outline{opacity:1}
+  .sm-nd:not(.sel) .halo{fill:#7fb7c6}
+  .sm-nd.ready .halo{animation-name:smTrackBreathe}
+  @keyframes smTrackBreathe{0%,100%{opacity:.04;transform:scale(.94)}50%{opacity:.16;transform:scale(1.1)}}
+  @media(prefers-reduced-motion:reduce){.sm-nd.ready .halo{animation:none;opacity:.08}}
+  .sm-core-track{fill:none;stroke:#e2f4ee;stroke-width:1;opacity:.41}
+  .sm-nd-core .disc-rim{stroke:#cfe2e7;stroke-width:2.5}
+  .sm-nd-core .coreT{fill:#d7e9ea;font-size:11px}
+  .sm-nd-core .coreL{fill:#f0f5f2;font-size:16px}
+  #sm-labels text{stroke:#131e29;stroke-width:3.25px}
+  #sm-card{border-radius:12px 12px 0 0;border-top:2px solid var(--accent,#7198ac);background:linear-gradient(165deg,#1b2c3e,#13202e);max-height:44%;overflow-y:auto;padding:10px 16px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -12px 30px #03070bb3}
+  #sm-card h3{font-size:19px;line-height:1.15}
+  #sm-card .tag{border:none;padding:2px 0;font-size:11px}
+  #sm-packPreview{width:35px;height:35px;object-fit:contain;flex:0 0 auto;object-position:center 80%}
+  #sm-card .desc{color:#acbdca;margin-top:7px;font-size:12px}
+  #sm-card .bar{height:3px;margin-top:9px;background:#2b3e50}
+  #sm-card .bar > i{background:var(--accent,#91c6db)}
+  #sm-card .meta{margin-top:8px;color:#9cb2c1}
+  #sm-card .lockline{color:#e1b7a0;line-height:1.4;margin-bottom:0}
+  #sm-card .btns{margin-top:9px}
+  #sm-card button{border-radius:5px;padding:8px 12px}
+  #sm-card button#sm-buy.ok{background:#34616b;border-color:#62919b}
+
+  #sm-map{position:relative;flex:1 1 0;min-height:0;overflow:hidden;isolation:isolate;color:#d7e2eb;user-select:none}
+  #sm-map[hidden],#curator #cuBody[hidden],#sm-packPreview[hidden]{display:none}
+  #sm-sky{width:100%;height:100%}
+  #sm-hud{position:absolute;top:9px;left:12px;z-index:10;padding:5px 8px;border:1px solid #2d4255;border-radius:5px;background:#142231;color:#bccad4;font-size:11px;pointer-events:none}
+  #sm-hud b{color:#d3e9df;font-variant-numeric:tabular-nums}
+  #sm-card.hide{visibility:hidden;pointer-events:none}
+  #sm-card{max-height:60%}
+  #sm-packPreview{width:44px;height:36px;flex:0 0 auto}
+
 </style>
 </head>
 <body>
@@ -623,9 +780,55 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
       <button data-ctab="about">成长路线</button>
       <button data-ctab="milestone">里程碑</button>
     </div>
+    <div id="sm-map" hidden>
+<svg id="sm-sky" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="sm-discFace" cx=".32" cy=".23" r=".83">
+      <stop offset="0" stop-color="#b1cdd1"/><stop offset=".26" stop-color="#4e798d"/>
+      <stop offset=".55" stop-color="#273d54"/><stop offset=".76" stop-color="#719096"/><stop offset="1" stop-color="#253d50"/>
+    </radialGradient>
+  </defs>
+  <g id="sm-cam">
+    <g id="sm-tracks"></g>
+    <g id="sm-stars"></g>
+    <g id="sm-links"></g>
+    <g id="sm-nodes"></g>
+  </g>
+  <g id="sm-labels"></g>
+</svg>
+
+<div id="sm-hud" class="sm-balance"><span>可用鉴赏点</span> <b id="sm-coinTxt">0</b><span id="sm-lvTxt" hidden></span></div>
+<div id="sm-zoomctl">
+  <button id="sm-zin" type="button" aria-label="放大">+</button>
+  <button id="sm-zout" type="button" aria-label="缩小">−</button>
+  <button id="sm-zfit" type="button" aria-label="全览">⤢</button>
+</div>
+
+<div id="sm-card" class="hide">
+  <div class="grip"></div>
+  <div class="hd">
+    <span class="tag" id="sm-cTag">功能</span>
+    <h3 id="sm-cName">—</h3>
+    <canvas id="sm-packPreview" aria-hidden="true" hidden></canvas>
+    <span class="lvbadge" id="sm-cLv">—</span>
+  </div>
+  <p class="desc" id="sm-cDesc">—</p>
+  <div class="bar"><i id="sm-cBar" style="width:0%"></i></div>
+  <div class="meta">
+    <span id="sm-cCost">—</span>
+    <span id="sm-cTotal">—</span>
+  </div>
+  <p class="lockline" id="sm-cLock" style="display:none">—</p>
+  <div class="btns">
+    <button id="sm-buy">—</button>
+    <button id="sm-close">关闭</button>
+  </div>
+</div>
+
+    </div>
     <div class="cbody" id="cuBody"></div>
     <div class="cfoot">
-      <span class="csum" id="cuSum">已投入 0 币</span>
+      <span class="csum" id="cuSum">已投入 0 鉴赏点</span>
       <button class="cclaim" id="cuGiftBtn" type="button" style="display:none">领取礼盒</button>
       <button class="cclose" id="cuClose">关闭</button>
     </div>
@@ -726,16 +929,17 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
   }).catch(() => { battery.hidden = true; });
 })();
 </script>
-<script src="data/cn_bit.js"></script>
-<script src="data/pack_runtime.js"></script>
-<script src="js/pool.js"></script>
-<script src="js/bitmap.js"></script>
-<script src="js/packs.js"></script>
-<script src="js/talents.js"></script>
-<script src="js/economy.js"></script>
-<script src="js/save.js"></script>
-<script src="js/disc.js?v=all-pack-art"></script>
-<script src="js/ui.js?v=stock-gray"></script>
-<script src="js/unbind.js?v=jewel-art"></script>
+<script src="data/cn_bit.js?v=curator-map"></script>
+<script src="data/pack_runtime.js?v=curator-map"></script>
+<script src="js/pool.js?v=curator-map"></script>
+<script src="js/bitmap.js?v=curator-map"></script>
+<script src="js/packs.js?v=curator-map"></script>
+<script src="js/talents.js?v=curator-map"></script>
+<script src="js/economy.js?v=curator-map"></script>
+<script src="js/save.js?v=curator-map"></script>
+<script src="js/disc.js?v=curator-map"></script>
+<script src="js/starmap.js?v=curator-map"></script>
+<script src="js/ui.js?v=curator-map"></script>
+<script src="js/unbind.js?v=curator-map"></script>
 </body>
 </html>

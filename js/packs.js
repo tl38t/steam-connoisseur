@@ -248,15 +248,18 @@
   }
 
   /* ---------- 天赋加成后的实际价格与退款率 ---------- */
-  /* 议价：该包每级 −2%，满 20 级 −40%（下限 0.6×，浮点保留 1 位小数）。
+  /* 单包议价每级 −2%，所用品类每级 −0.5%，合计最多 −45%，保留 1 位小数。
    * 所有包价读取点必须走这里，否则 UI 显示原价、实际扣折扣价会错位。 */
   function priceOf(pack) {
     if (pack.notForSale || !(pack.price > 0)) return pack.price;
     const eco = window.SC.eco, T = window.SC.talents;
     if (!eco || !T || !eco.state()) return pack.price;
-    const lv = eco.state().talents && eco.state().talents.bargain
-      ? (eco.state().talents.bargain[pack.id] || 0) : 0;
-    const v = Math.round(pack.price * (1 - 0.02 * Math.min(20, lv)) * 10) / 10;
+    const talents = eco.state().talents;
+    const lv = talents?.bargain?.[pack.id] || 0;
+    const group = T.GROUP_OF[pack.id];
+    const groupLv = group ? (talents?.['g:' + group] || 0) : 0;
+    const multiplier = 1 - .02 * Math.min(20, lv) - .005 * Math.min(10, groupLv);
+    const v = Math.round(pack.price * multiplier * 10) / 10;
     return v > 0 ? v : 0;
   }
 

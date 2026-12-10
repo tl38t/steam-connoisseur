@@ -1583,73 +1583,20 @@
     updateGiftButton();
   }
 
-  function cell(b) {
-    const info = ECO.talentInfo(b.id);
-    const el = document.createElement('button');
-    el.className = 'tg';
-    if (info.reason === 'max') el.classList.add('maxed');
-    else if (!info.reason) el.classList.add('ready');
-    else if (info.reason === 'level' || info.reason === 'prereq' || info.reason === 'points') el.classList.add('locked');
-    if (info.reason === 'max') {
-      el.textContent = '✓';
-      el.title = b.name + ' Lv' + info.lv + '/' + info.max + ' 已满级';
-    } else {
-      /* 每级消耗固定为 1 鉴赏点；不可买时显示门槛或前置。 */
-      const pointCost = String(info.cost);
-      el.textContent = info.reason === 'level' ? 'L' + info.gate
-        : info.reason === 'prereq' ? '🔒' : pointCost;
-      el.title = b.name + ' Lv' + (info.lv + 1) + '/' + info.max + '\n' + b.desc +
-        '\n' + (info.reason === 'level' ? '需要鉴赏家 Lv' + info.gate + '（当前 Lv' + info.myLv + '）'
-        : info.reason === 'prereq' ? '需要「' + info.prereq + '」达到 ' + T.EYE_NEED + ' 级'
-        : info.reason === 'points' ? '需要 1 鉴赏点（当前 ' + coinsStr(ECO.state().talentPoints || 0) + ' 点）'
-        : '消耗 1 鉴赏点');
-    }
-    el.addEventListener('click', () => {
-      if (info.reason === 'max') { toast('这条分支已经点满了'); return; }
-      if (info.reason === 'level') { toast('需要鉴赏家 Lv' + info.gate + '，当前 Lv' + info.myLv); return; }
-      if (info.reason === 'prereq') { toast('需要「' + info.prereq + '」达到 ' + T.EYE_NEED + ' 级'); return; }
-      const r = ECO.buyTalent(b.id);
-      if (!r.ok) { toast(r.reason === 'points' ? '鉴赏点不足，可从特殊或杂项里程碑领取' : '暂时不能购买'); return; }
-      toast(b.name + ' 升到 Lv' + r.lv + ' · 消耗 ' + r.cost + ' 鉴赏点');
-      renderTop(); renderHero(); renderCurator();
-    });
-    return el;
-  }
-
   function renderTalents() {
-    const box = $('cuBody');
-    box.innerHTML = '';
-    const branches = T.list();
-    /* 47 条议价按包解锁顺序排成一行一条；其余 6 条固定分支随后。
-     * 分组标题让 53 行不至于糊成一片。 */
-    const groups = [
-      ['全部卡包 · 议价（每包一条，20 级）', branches.filter((b) => b.kind === 'bargain')],
-      ['成长分支', branches.filter((b) => b.kind !== 'bargain')],
-    ];
-    let spent = 0;
-    for (const [title, list] of groups) {
-      const sec = document.createElement('div');
-      sec.className = 'tsec';
-      const head = document.createElement('div');
-      head.className = 'thead';
-      head.innerHTML = '<b></b><span></span><em></em>';
-      head.querySelector('b').textContent = title;
-      head.querySelector('span').textContent = list.length + ' 条';
-      head.querySelector('em').textContent = title.indexOf('议价') >= 0 ? '每级 −2%' : '逐级解锁';
-      sec.appendChild(head);
-      const grid = document.createElement('div');
-      grid.className = 'tgrid';
-      for (const b of list) {
-        grid.appendChild(cell(b));
-        const info = ECO.talentInfo(b.id);
-        spent += info.lv;
-      }
-      sec.appendChild(grid);
-      box.appendChild(sec);
-    }
-    const remaining = branches.reduce((s, b) => s + b.levels, 0) - spent;
-    $('cuSum').textContent = '可用 ' + coinsStr(ECO.state().talentPoints || 0) + ' 鉴赏点 · 已投入 ' +
-      coinsStr(spent) + ' 点 · 剩余 ' + remaining + ' 级未点';
+    const state = ECO.state();
+    const spent = T.list().reduce((sum, branch) =>
+      sum + branch.costs.slice(0, T.lvOf(state.talents, branch)).reduce((a, b) => a + b, 0), 0);
+    $('cuSum').textContent = '已投入 ' + coinsStr(spent) + ' 鉴赏点';
+    window.SC.starmap.open({
+      notify: toast,
+      afterPurchase() {
+        renderTop();
+        renderPacks();
+        renderHero();
+        if ($('pg-slot').classList.contains('on')) renderSlots();
+      },
+    });
   }
 
   function renderCollectionMilestones(box) {
@@ -2260,9 +2207,14 @@
 
   function renderCurator() {
     curatorHead();
-    if (curatorTab === 'talent') renderTalents();
-    else if (curatorTab === 'about') renderAbout();
-    else renderMilestones();
+    const isTalent = curatorTab === 'talent';
+    $('cuBody').hidden = isTalent;
+    if (isTalent) renderTalents();
+    else {
+      window.SC.starmap.close();
+      if (curatorTab === 'about') renderAbout();
+      else renderMilestones();
+    }
   }
   function openCurator() {
     if (!$('curator').classList.contains('show')) {
@@ -2275,6 +2227,7 @@
     renderCurator();
   }
   function closeCurator() {
+    window.SC.starmap.close();
     $('curator').classList.remove('show');
     const restoreTab = tabBeforeCurator || 'open';
     for (const button of $('tabbar').children) button.classList.toggle('on', button.dataset.tab === restoreTab);

@@ -82,7 +82,24 @@
     return { costs, total: n };
   }
 
-  /* ---------- 53 条分支 ---------- */
+  const GROUP_RULES = [
+    ['基础补给', 'prod', 5],
+    ['建设经营', 'prod', 12],
+    ['动作', 'cd', 5],
+    ['社交介质', 'display', 3],
+    ['角色扮演', 'rebate', 5],
+    ['卡牌解谜叙事', 'rebate', 12],
+    ['驾驶体育音乐', 'eyeR', 5],
+    ['题材世界', 'eyeSR', 5],
+    ['策略', 'eyeSSR', 5],
+  ];
+  const RING_ORDER = GROUP_RULES.map(([name]) => name);
+  const GROUP_OF = Object.create(null);
+  for (const id of ['standard', 'bulk', 'bulk20', 'cjk', 'cn', 'r', 'sr', 'rare']) {
+    GROUP_OF[id] = '基础补给';
+  }
+  for (const pack of window.__TYPE_PACKS__?.meta || []) GROUP_OF[pack.id] = pack.group;
+
   const BRANCHES = [];
   function add(b) {
     b.gate = [];
@@ -102,6 +119,16 @@
         name: '议价：' + p.name, desc: '该包价格 −2%/级 · 满级 −40%',
         levels: 20, gateFrom: 1, costs: g.costs, total: g.total,
       });
+    }
+  }
+
+  function buildGroups() {
+    for (const [name, parent, need] of GROUP_RULES) {
+      const packIds = BRANCHES.filter((b) => b.kind === 'bargain' && GROUP_OF[b.packId] === name)
+        .map((b) => b.packId);
+      const { costs, total } = geo(10);
+      add({ id: 'g:' + name, kind: 'group', name, parent, need, packIds,
+        desc: '该品类包价 −0.5%/级 · 满级 −5%', levels: 10, gateFrom: 1, costs, total });
     }
   }
 
@@ -142,6 +169,7 @@
     built = true;
     buildBargain();
     buildFixed();
+    buildGroups();
   }
   const list = () => { ensure(); return BRANCHES; };
   const byId = (id) => { ensure(); return BRANCHES.find((b) => b.id === id) || null; };
@@ -149,6 +177,7 @@
   /* 空天赋状态：旧档缺字段时用它补齐 */
   function freshTalents() {
     const t = { bargain: {}, display: 0, prod: 0, cd: 0, eyeR: 0, eyeSR: 0, eyeSSR: 0, eyeUR: 0, rebate: 0 };
+    for (const name of RING_ORDER) t['g:' + name] = 0;
     return t;
   }
   function normalizeTalents(t) {
@@ -171,27 +200,29 @@
   }
   function lvOf(t, b) { return b.kind === 'bargain' ? (t.bargain[b.packId] || 0) : (t[b.id] || 0); }
 
-  /* 前置：眼力四档逐级解锁（R→SR→SSR→UR），上一档达到 EYE_NEED 级即开。
-   * 用户 2026-12-09：EYE_NEED=5（原为满级 10 级）。满级前置会让后三档在整个前期不可见，
-   * 5 级只需 91 币，卡玩家的应该是鉴赏家等级而不是满级。
-   * ※ 品类大节点的父级门槛另算：八个组要 5 级，唯独「社交介质」（父=展示位）只要 3 级，
-   *   因为展示位首级 100 币、每级 ×2，满 5 级要 3,100，是其他分支的 34 倍。 */
   const EYE_NEED = 5;
   const EYE_CHAIN = ['eyeR', 'eyeSR', 'eyeSSR', 'eyeUR'];
   function prereq(b, t) {
-    if (b.kind !== 'eye') return null;
-    const i = EYE_CHAIN.indexOf(b.id);
-    if (i > 0) {
-      const prev = byId(EYE_CHAIN[i - 1]);
-      if (lvOf(t, prev) < EYE_NEED) return prev.name;
+    let parentId, need;
+    if (b.kind === 'group') {
+      ({ parent: parentId, need } = b);
+    } else if (b.kind === 'bargain' && GROUP_OF[b.packId]) {
+      parentId = 'g:' + GROUP_OF[b.packId];
+      need = 1;
+    } else if (b.kind === 'eye') {
+      const index = EYE_CHAIN.indexOf(b.id);
+      if (index > 0) { parentId = EYE_CHAIN[index - 1]; need = EYE_NEED; }
     }
-    return null;
+    const parent = parentId && byId(parentId);
+    if (!parent) return null;
+    const level = lvOf(t, parent);
+    return level < need ? { id: parent.id, name: parent.name, need, level } : null;
   }
 
   window.SC = window.SC || {};
   window.SC.talents = {
     XP_W, xpThreshold, levelFromXp, xpProgress, TITLES, titleOf, giftAt, randomGiftCountAt, GATE, gateOf,
     list, byId, freshTalents, normalizeTalents, lvOf, prereq, EYE_CHAIN, EYE_NEED,
-    ASSUMED_PRICE,
+    ASSUMED_PRICE, GROUP_OF, RING_ORDER,
   };
 })();

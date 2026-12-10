@@ -1317,7 +1317,7 @@
 
   /* ---------- 天赋购买 ---------- */
   /* 返回 {ok, reason, cost, lv}；reason 直接对应 UI 提示：
-   *   'max' 已满 / 'level' 鉴赏家等级不够 / 'prereq' 前置分支未点满 / 'coins' 币不够 */
+   *   'max' 已满 / 'level' 鉴赏家等级不够 / 'prereq' 前置不足 / 'points' 鉴赏点不足 */
   function talentInfo(id) {
     const t = state && state.talents;
     const b = T().byId(id);
@@ -1330,12 +1330,14 @@
     const pre = maxed ? null : T().prereq(b, t);
     let reason = null;
     if (maxed) reason = 'max';
-    else if (myLv < gate) reason = 'level';
     else if (pre) reason = 'prereq';
+    else if (myLv < gate) reason = 'level';
     else if (state.talentPoints < cost) reason = 'points';
     return {
       id, name: b.name, desc: b.desc, kind: b.kind,
-      lv, max: b.levels, cost, gate, myLv, prereq: pre, reason,
+      lv, max: b.levels, cost, gate, myLv, reason,
+      prereq: pre?.name ?? null, prereqId: pre?.id ?? null,
+      prereqNeed: pre?.need ?? 0, prereqLevel: pre?.level ?? 0,
       assumed: T().ASSUMED_PRICE.indexOf(id) >= 0,
     };
   }
@@ -1352,7 +1354,7 @@
       PK.clearCandidateCache();
     } else {
       state.talents[id] = info.lv + 1;
-      if (b.kind === 'eye') PK.clearCandidateCache();       // 权重变了，候选池缓存必须失效
+      if (b.kind === 'eye' || b.kind === 'group') PK.clearCandidateCache();
       if (b.kind === 'display') {
         slotCount = slotsFor(ownedCount);                   // 立即扩容，不必等里程碑
         while (placed.length < slotCount) { placed.push(null); placedPrice.push(-1); }
