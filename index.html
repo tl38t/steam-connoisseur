@@ -31,10 +31,12 @@ body{
 .sig{display:flex;align-items:flex-end;gap:1.5px;height:10px}
 .sig i{width:2.5px;background:#e6edf3;border-radius:.5px;display:block}
 .sig i:nth-child(1){height:3px}.sig i:nth-child(2){height:5px}.sig i:nth-child(3){height:7px}.sig i:nth-child(4){height:10px}
-.batt{display:flex;align-items:center;gap:2px}
+.batt{display:flex;align-items:center;gap:2px;color:#e6edf3}
+.batt[hidden]{display:none}
+.batt.charging{color:#8bd7a4}
 .batt b{font-weight:600;font-size:11px}
-.batt u{width:20px;height:10px;border:1.2px solid #e6edf3;border-radius:2.5px;display:block;position:relative;text-decoration:none}
-.batt u::after{content:'';position:absolute;left:1.2px;top:1.2px;bottom:1.2px;width:70%;background:#e6edf3;border-radius:1px}
+.batt u{width:20px;height:10px;border:1.2px solid currentColor;border-radius:2.5px;display:block;position:relative;text-decoration:none}
+.batt u::after{content:'';position:absolute;inset:1.2px;background:currentColor;border-radius:1px;clip-path:inset(0 calc(100% - var(--battery-level, 0%)) 0 0)}
 .topbar{flex:0 0 54px;display:flex;align-items:center;gap:9px;padding:0 12px;background:var(--bg)}
 .brand{display:flex;align-items:center;gap:5px;flex:0 0 auto}
 .brand span{font:700 11px/1 "Segoe UI",sans-serif;letter-spacing:1.6px;color:#dfe7ee}
@@ -450,11 +452,11 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 <div id="app">
 
   <div class="statusbar">
-    <div class="sb-l"><span id="clock">12:21</span></div>
+    <div class="sb-l"><time id="clock"></time></div>
     <div class="sb-r">
       <span class="sig"><i></i><i></i><i></i><i></i></span>
       <span style="font-size:10.5px">5G</span>
-      <span class="batt"><b>88</b><u></u></span>
+      <span class="batt" id="statusBattery" role="img" hidden><b aria-hidden="true"></b><u></u></span>
     </div>
   </div>
 
@@ -679,6 +681,51 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 
 </div>
 
+<script>
+(() => {
+  const clock = document.getElementById('clock');
+  const battery = document.getElementById('statusBattery');
+  let clockTimer;
+  function updateClock() {
+    clearTimeout(clockTimer);
+    const now = new Date();
+    const time = [now.getHours(), now.getMinutes()]
+      .map((part) => String(part).padStart(2, '0')).join(':');
+    clock.textContent = time;
+    clock.dateTime = time;
+    if (!document.hidden) {
+      clockTimer = setTimeout(updateClock, 60000 - (now.getTime() % 60000));
+    }
+  }
+
+  document.addEventListener('visibilitychange', updateClock);
+  window.addEventListener('pageshow', updateClock);
+  updateClock();
+
+  if (typeof navigator.getBattery !== 'function') return;
+  navigator.getBattery().then((status) => {
+    const percentText = battery.querySelector('b');
+    function updateBattery() {
+      if (!Number.isFinite(status.level) || status.level < 0 || status.level > 1) {
+        battery.hidden = true;
+        return;
+      }
+      const percent = Math.round(status.level * 100);
+      const label = '电量 ' + percent + '%' + (status.charging ? '，充电中' : '');
+      percentText.textContent = percent + '%';
+      battery.setAttribute('aria-label', label);
+      battery.title = label;
+      battery.style.setProperty('--battery-level', percent + '%');
+      battery.classList.toggle('charging', status.charging);
+      battery.hidden = false;
+    }
+    status.addEventListener('levelchange', updateBattery);
+    status.addEventListener('chargingchange', updateBattery);
+    window.addEventListener('pageshow', updateBattery);
+    updateBattery();
+  }).catch(() => { battery.hidden = true; });
+})();
+</script>
 <script src="data/cn_bit.js"></script>
 <script src="data/pack_runtime.js"></script>
 <script src="js/pool.js"></script>
