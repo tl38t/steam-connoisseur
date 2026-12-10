@@ -188,7 +188,10 @@
   }
 
   /* ---------- 折扣与活动（卡包横滑） ---------- */
-  const PACK_HUE = { standard: 205, bulk: 198, bulk20: 184, cjk: 22, r: 268, sr: 45, rare: 330 };
+  const PACK_HUE = {
+    standard: 205, bulk: 198, bulk20: 184, legend: 46, newcard: 133, super: 287,
+    cn: 353, cjk: 22, r: 268, sr: 45, rare: 330,
+  };
   const PACK_LABEL = {
     standard: '', bulk: '', bulk20: '', cjk: '中文名', r: 'R+', sr: 'SR+', rare: 'SSR+',
   };
@@ -317,6 +320,9 @@
     packsKey = '';
     renderPacks();
     renderHero();
+    for (const icon of $('gcList').querySelectorAll('canvas[data-pack-id]')) {
+      paintPackStack(icon, icon.dataset.packId, 58, 48);
+    }
     window.SC.unbind?.refreshCase();
   }
   caseClosed.onload = refreshCaseArt;
@@ -455,7 +461,7 @@
     }
     if (flip < 1) {
       ctx.globalAlpha = 1 - flip;
-      if (typeBadge?.solid) {
+      if (typeBadge?.solid || DISC.hasPackSilhouette?.(id)) {
         ctx.filter = 'none';
         ctx.drawImage(printedCase(id, hue, Boolean(motion)), left, top, spriteWidth, spriteHeight);
       } else {
@@ -2157,9 +2163,11 @@
     for (const item of entries) {
       const row = document.createElement('div');
       row.className = 'gc-row';
-      const icon = document.createElement('div');
+      const icon = document.createElement('canvas');
       icon.className = 'gc-icon';
-      icon.textContent = '包';
+      icon.dataset.packId = item.id;
+      icon.setAttribute('aria-hidden', 'true');
+      paintPackStack(icon, item.id, 58, 48);
       const info = document.createElement('div');
       info.className = 'gc-info';
       const name = document.createElement('b');

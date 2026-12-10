@@ -120,12 +120,27 @@
     t38: 'M2 6h20v3h2v7h-3v2h-6l-3-3-3 3H3v-2H0V9h2z M7 9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5z M17 9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5z', // 头显
     t39: 'M0 8l12-6 12 6-12 5z M5 12l7 3 7-3v5q-7 6-14 0z M21 10h2v9h-2z', // 毕业帽
   };
+  // 通用包沿用盒盖印刷路径，不占游戏类型角标。
+  const PACK_SILHOUETTES = {
+    standard: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z M12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12z M12 9.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6z',
+    bulk: 'M14.5 2a7.5 7.5 0 0 1 2.7 14.5A9.5 9.5 0 0 0 7.5 6.7 7.5 7.5 0 0 1 14.5 2z M8.7 7.5a7.3 7.3 0 1 0 0 14.6 7.3 7.3 0 1 0 0-14.6z M8.7 12.4a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 1 0 0-4.8z',
+    bulk20: 'M16 1a7 7 0 0 1 3.8 12.9 9.6 9.6 0 0 0-9.7-9.7A7 7 0 0 1 16 1z M11.4 5.7a7.5 7.5 0 0 1 6.4 11.4 9.6 9.6 0 0 0-10-8.5A7.5 7.5 0 0 1 11.4 5.7z M8 10a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13z M8 14.4a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 1 0 0-4.2z',
+    legend: 'M2 5l5 4 5-7 5 7 5-4-2 12H4z M4 19h16v3H4z',
+    newcard: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z M10.5 6.5v4h-4v3h4v4h3v-4h4v-3h-4v-4z',
+    super: 'M14 1L3 14h7l-1 9 12-14h-8z',
+    r: 'M12 2l2.8 6 6.7.9-4.8 4.7 1.1 6.6L12 17.1l-5.8 3.1 1.1-6.6-4.8-4.7L9.2 8z',
+    sr: 'M12 1l2.6 6.1 6.4.9-4.6 4.5 1 6.4-5.4-3.1-5.4 3.1 1-6.4L3 8l6.4-.9z M1 16l2 2 2-2-2-2z M19 16l2 2 2-2-2-2z M10 21l2 2 2-2-2-2z',
+    rare: 'M5 3h14l4 6-11 13L1 9z M6.5 6L4.6 9l4.1 6L7.4 9z M10 9l2 8 2-8z M17.5 6L16.6 9l-1.3 6 4.1-6z',
+    cn: 'M4 2h2v20H4z M8 3q5-2 7 0 3 2 7 0v12q-4 2-7 0-2-2-7 0z M12 5l-.7 1.8-1.9.2 1.5 1.2-.4 1.8 1.5-1 1.5 1-.4-1.8 1.5-1.2-1.9-.2z',
+    cjk: 'M2 4h20v13H12l-5 5v-5H2z M5 8h14v2H5z M5 12h9v2H5z',
+  };
   const TYPE_SILHOUETTE_CACHE = Object.create(null);
   const TYPE_ICON_CACHE = Object.create(null);
 
   function drawTypeSilhouette(ctx, id, x, y, width, height) {
-    if (!TYPE_SILHOUETTES[id] || typeof Path2D === 'undefined') return;
-    const path = TYPE_SILHOUETTE_CACHE[id] ||= new Path2D(TYPE_SILHOUETTES[id]);
+    const outline = TYPE_SILHOUETTES[id] || PACK_SILHOUETTES[id];
+    if (!outline || typeof Path2D === 'undefined') return;
+    const path = TYPE_SILHOUETTE_CACHE[id] ||= new Path2D(outline);
     ctx.save();
     ctx.translate(x - width / 2, y - height / 2);
     ctx.scale(width / 24, height / 24);
@@ -488,6 +503,7 @@
   window.SC.disc = {
     MEDIA, drawDiscAt, drawBackdrop, paintArt, paintSoloDisc, nameOf,
     typeBadgeInfo, primaryTypeBadge, drawTypeBadge, drawTypeSilhouette,
+    hasPackSilhouette: (id) => typeof Path2D !== 'undefined' && Boolean(PACK_SILHOUETTES[id]),
     setSkin, onSkinChange, skinReady: () => SKIN.ready,
   };
 })();
