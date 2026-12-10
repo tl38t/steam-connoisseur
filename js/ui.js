@@ -2491,6 +2491,7 @@
   /* ---------- 币随产能增长 ---------- */
   let lastTick = Date.now();
   let appReady = false;
+  let namesLoadPromise = null; // 名称段尽早后台加载；开包展示前兜底等待
   let lastColTop = -1;      // tick 里比对用：上一次已同步的图鉴 scrollTop
 
   /* 移动浏览器切到后台后常会冻结页面，而不是关闭页面。
@@ -2531,6 +2532,11 @@
       $('bootMsg').textContent = '建立经济与存档';
       ECO.attach();
       SAVE.configure({ codec: browserCodec() });
+      /* 名称段和读档并行加载，尽量在首次开包前就绪。 */
+      namesLoadPromise = P.loadNames().then(() => true).catch((e) => {
+        console.warn('游戏名称后台加载失败：', e);
+        return false;
+      });
       return SAVE.load();
     }).then((r) => {
       /* 【必须是 r.data 不是 r.snap】save 层 assemble() 返回的是
@@ -2571,8 +2577,10 @@
       const h = (location.hash || '').replace('#', '');
       if (h && ['col', 'slot', 'set'].indexOf(h) >= 0) switchTab(h);
 
-      P.loadNames().then(() => {
-        /* 名字段是后台加载的，先画出来的卡片会退化成 appid —— 就绪后统一重绘一次 */
+      if (!namesLoadPromise) namesLoadPromise = P.loadNames().then(() => true, () => false);
+      namesLoadPromise.then((loaded) => {
+        if (!loaded) return;
+        /* 名称段加载完成后统一重绘后台期间先画出的占位名称。 */
         renderRecent();
         refreshResultNames();
         invalidateCollect();
