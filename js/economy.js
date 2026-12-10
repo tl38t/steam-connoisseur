@@ -98,8 +98,8 @@
     { id: '100', percent: 100, rewards: { newcard: 5, super: 5 } },
   ];
 
-  const WEEKDAY_TITLE_RE = /\\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|星期[一二三四五六日]|[月火水木金土日]曜日/i;
-  const MONTH_TITLE_RE = /\\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\\b|(?:十二|十一|十|[一二三四五六七八九])月|(?:^|[^0-9])(?:1[0-2]|[1-9])月/i;
+  const WEEKDAY_TITLE_RE = /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|星期[一二三四五六日]|[月火水木金土日]曜日/i;
+  const MONTH_TITLE_RE = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|(?:十二|十一|十|[一二三四五六七八九])月|(?:^|[^0-9])(?:1[0-2]|[1-9])月/i;
   const SPECIAL_TITLE_GAMES = Object.create(null);
 
   function collectSpecialTitleGames(key, pattern) {
