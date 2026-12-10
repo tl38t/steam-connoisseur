@@ -302,6 +302,12 @@
       tear: function(){ noise(.11,.05,900,4200); noise(.07,.035,2200,8000,.03); },
       draw: function(i){ sweep(1500+i*70, 2700+i*90, .06, .042); tone(196+i*12,.055,'triangle',.045,.014); },
       pop: function(i){ tone(392*Math.pow(1.06,i||0),.1,'sine',.055); tone(1568*Math.pow(1.03,i||0),.07,'sine',.016,.006); noise(.013,.028,3400,9000,.002); },
+      ssr: function(){ tone(784,.11,'sine',.045); tone(1046.5,.15,'sine',.045,.055); tone(1568,.2,'sine',.035,.12); },
+      ur: function(){ tone(659.25,.12,'sine',.05); tone(880,.14,'sine',.05,.06); tone(1174.66,.18,'sine',.05,.13); tone(1568,.25,'sine',.042,.22); noise(.07,.012,6000,12000,.18); },
+      reward: function(){ tone(880,.08,'sine',.04); tone(1174.66,.13,'sine',.042,.055); tone(1568,.17,'sine',.03,.12); },
+      levelUp: function(){ tone(523.25,.12,'sine',.045); tone(659.25,.14,'sine',.045,.075); tone(783.99,.17,'sine',.045,.15); tone(1046.5,.28,'sine',.05,.24); },
+      place: function(){ noise(.025,.018,1300,4600); tone(587.33,.07,'triangle',.032,.018); tone(880,.1,'sine',.025,.045); },
+      remove: function(){ noise(.025,.015,500,1900); tone(440,.07,'triangle',.028,.01); tone(329.63,.09,'sine',.025,.04); },
       stash: function(){ noise(.1,.028,900,3000); tone(140,.1,'sine',.03,.01); },
       sink: function(){ noise(.16,.04,700,2600); },
       open: function(){ noise(.028,.08,2600,9000); tone(1180,.028,'square',.038); },
@@ -600,6 +606,9 @@
     setRevealName(i);
     setRevealBadges(i);
     SFX.pop(i);
+    var rarity = rarityOf(draws[i]);
+    if (rarity === 'SSR') SFX.ssr();
+    else if (rarity === 'UR') SFX.ur();
     if (el.prog.children[i]) el.prog.children[i].classList.add('on');
     showTap(i);
     var hold = (i === n-1) ? Math.round(HOLD * 1.3) : HOLD;
@@ -717,6 +726,8 @@
   el.done.addEventListener('click', function(e){ e.stopPropagation(); finishOne(); });
 
   function next(){
+    if (job && job.result && job.result.giftLevels) SFX.levelUp();
+    job = null;
     if (!queue.length){ busy = false; state = 'idle'; return; }
     job = queue.shift();
     draws = (job.result.draws || []).slice();
@@ -741,6 +752,14 @@
     refreshNames: refreshNames,
     mute: function(m){ SFX.mute(m); },
     isMuted: function(){ return SFX.isMuted(); },
+    sound: function(kind){
+      if (SFX.isMuted()) return;
+      SFX.unlock();
+      if (kind === 'reward') SFX.reward();
+      else if (kind === 'levelup') SFX.levelUp();
+      else if (kind === 'place') SFX.place();
+      else if (kind === 'remove') SFX.remove();
+    },
     /* 取证用：当前是否正在播放 */
     busy: function(){ return busy; }
   };
