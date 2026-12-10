@@ -1878,9 +1878,10 @@
   let lastColTop = -1;      // tick 里比对用：上一次已同步的图鉴 scrollTop
 
   /* 移动浏览器切到后台后常会冻结页面，而不是关闭页面。
-   * 回到前台时 boot 不会再跑，所以要在可见时补做离线结算。 */
+   * 回到前台时 boot 不会再跑，所以按最后记账时间补做离线结算。 */
   document.addEventListener('visibilitychange', () => {
     if (!appReady || document.visibilityState !== 'visible') return;
+    if ((Date.now() - ECO.state().last) / 1000 < 60) return;
     lastTick = Date.now();
     settle(false).then(() => { lastTick = Date.now(); });
   });
