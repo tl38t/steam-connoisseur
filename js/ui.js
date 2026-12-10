@@ -1456,6 +1456,7 @@
   const T = window.SC.talents;
   let curatorTab = 'talent';
   let milestoneSelectedId = null;
+  let milestoneScope = 'all';
 
   function curatorHead() {
     const lv = ECO.levelInfo();
@@ -1543,26 +1544,49 @@
   function renderMilestones() {
     const box = $('cuBody');
     box.innerHTML = '';
-    const milestones = ECO.collectionMilestones();
-    const owned = ECO.ownedCount();
-    const total = P.count();
-    const pct = total ? owned / total * 100 : 0;
+    const tiers = P.RARITY.map((name, index) => ({
+      id: 'rarity:' + index,
+      label: name === '?' ? '？' : name,
+      title: name === '?' ? '未知档' : name + '档',
+    }));
+    const scopes = [{ id: 'all', label: '全图鉴', title: '全图鉴' }].concat(tiers);
+    if (!scopes.some((s) => s.id === milestoneScope)) milestoneScope = 'all';
+    const scopeInfo = scopes.find((s) => s.id === milestoneScope);
+    const milestones = ECO.collectionMilestones(milestoneScope);
+    const currentCount = milestones.length ? milestones[0].currentCount : 0;
+    const totalCount = milestones.length ? milestones[0].totalCount : 0;
+    const pct = totalCount ? currentCount / totalCount * 100 : 0;
+
+    const selector = document.createElement('div');
+    selector.className = 'ms-scopes';
+    for (const scope of scopes) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ms-scope' + (scope.id === milestoneScope ? ' on' : '');
+      button.dataset.msScope = scope.id;
+      button.textContent = scope.label;
+      button.setAttribute('aria-label', scope.title + '里程碑');
+      selector.appendChild(button);
+    }
+    box.appendChild(selector);
 
     const summary = document.createElement('div');
     summary.className = 'ms-summary';
     const summaryHead = document.createElement('div');
     summaryHead.className = 'ms-summary-head';
     const summaryTitle = document.createElement('b');
-    summaryTitle.textContent = '图鉴完成度';
+    summaryTitle.textContent = scopeInfo.title + '收集率';
     const summaryPct = document.createElement('strong');
     summaryPct.textContent = pct.toFixed(pct < 1 ? 3 : 2) + '%';
     summaryHead.appendChild(summaryTitle);
     summaryHead.appendChild(summaryPct);
     const summaryCount = document.createElement('div');
     summaryCount.className = 'ms-summary-count';
-    summaryCount.textContent = fmt(owned) + ' / ' + fmt(total) + ' 款游戏';
+    summaryCount.textContent = fmt(currentCount) + ' / ' + fmt(totalCount) + ' 款游戏';
     const summaryTip = document.createElement('small');
-    summaryTip.textContent = '点选进度线上的节点查看奖励并领取。必得包需至少有 5 款未收集游戏才能开启。';
+    summaryTip.textContent = milestoneScope === 'all'
+      ? '点选进度线节点查看奖励并领取。必得包需至少有 5 款未收集游戏才能开启。'
+      : '此稀有度独立计算收集率；奖励为全图鉴对应档奖励的一半，向上取整。';
     summary.appendChild(summaryHead);
     summary.appendChild(summaryCount);
     summary.appendChild(summaryTip);
@@ -1612,8 +1636,9 @@
         const pack = PK.PACKS[id];
         return (id === 'standard' ? '标准包' : (pack ? pack.name : id)) + ' ×' + m.rewards[id];
       }).join(' + ');
-      node.title = m.percent + '% · ' + packNames;
-      node.setAttribute('aria-label', m.percent + '% 图鉴里程碑，' + packNames +
+      const rarityLabel = m.rarityName ? (m.rarityName === '?' ? '未知档' : m.rarityName + '档') : '全图鉴';
+      node.title = rarityLabel + ' ' + m.percent + '% · ' + packNames;
+      node.setAttribute('aria-label', rarityLabel + ' ' + m.percent + '% 里程碑，' + packNames +
         (m.claimed ? '，已领取' : m.unlocked ? '，可领取' : '，未达成'));
 
       const dot = document.createElement('i');
@@ -1628,13 +1653,13 @@
     route.appendChild(nodes);
     box.appendChild(route);
 
-    const threshold = Math.ceil(total * selected.percent / 100);
+    const threshold = selected.thresholdCount;
     const detail = document.createElement('section');
     detail.className = 'ms-detail' + (selected.claimed ? ' claimed' : selected.unlocked ? ' ready' : '');
     const head = document.createElement('div');
     head.className = 'ms-detail-head';
     const title = document.createElement('b');
-    title.textContent = '图鉴达成 ' + selected.percent + '%';
+    title.textContent = scopeInfo.title + '图鉴达成 ' + selected.percent + '%';
     const status = document.createElement('span');
     status.className = 'ms-status';
     status.textContent = selected.claimed ? '已领取' : selected.unlocked ? '可领取' : '未达成';
@@ -1644,8 +1669,8 @@
     const progress = document.createElement('div');
     progress.className = 'ms-detail-progress';
     progress.textContent = selected.unlocked
-      ? '已收 ' + fmt(owned) + ' / ' + fmt(threshold) + ' 款'
-      : '已收 ' + fmt(owned) + ' / ' + fmt(threshold) + ' 款 · 还差 ' + fmt(threshold - owned) + ' 款';
+      ? '已收 ' + fmt(currentCount) + ' / ' + fmt(threshold) + ' 款'
+      : '已收 ' + fmt(currentCount) + ' / ' + fmt(threshold) + ' 款 · 还差 ' + fmt(threshold - currentCount) + ' 款';
 
     const reward = document.createElement('div');
     reward.className = 'ms-reward';
@@ -1803,6 +1828,13 @@
     renderCurator();
   });
   $('cuBody').addEventListener('click', (e) => {
+    const scope = e.target.closest('[data-ms-scope]');
+    if (scope) {
+      milestoneScope = scope.dataset.msScope;
+      milestoneSelectedId = null;
+      renderMilestones();
+      return;
+    }
     const node = e.target.closest('[data-milestone-select]');
     if (node) {
       milestoneSelectedId = node.dataset.milestoneSelect;
