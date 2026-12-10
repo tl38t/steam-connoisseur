@@ -2052,14 +2052,19 @@
       $('boot').classList.add('off');
       lastTick = Date.now();
 
-      /* 光盘贴图接入点：换成统一贴图时只改下面一行，绘制代码不用动。
-       *   DISC.setSkin('img/disc/base.png');                                    // 六档共用一张（按稀有度轻染）
-       *   DISC.setSkin({ default:'img/disc/base.png', 5:'img/disc/ur.png' });    // 分档覆盖
-       * 贴图异步就绪后重绘一次；加载失败自动回落程序化绘制，不留空圆。
-       * ⚠️ 新目录 game/img/ 必须加进打包清单（SHELLBREAK 漏打过图，线上白屏）。 */
+      /* 09 水彩墨线风：Q/N/R/SR/SSR/UR 使用独立 WebP；失败时回落程序化绘制。 */
       DISC.onSkinChange(() => {
         renderAll(true);
         if (detailIdx >= 0) DISC.paintSoloDisc($('ddiscCv'), detailIdx, 88, true);
+      });
+      DISC.setSkin({
+        default: 'img/disc/q.webp',
+        '0': 'img/disc/q.webp',   // Q / 未知
+        '1': 'img/disc/n.webp',   // N
+        '2': 'img/disc/r.webp',   // R
+        '3': 'img/disc/sr.webp',  // SR
+        '4': 'img/disc/ssr.webp', // SSR
+        '5': 'img/disc/ur.webp',  // UR
       });
 
       /* #col / #slot / #set 直接落在对应 tab（调试与深链用） */

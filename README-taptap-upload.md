@@ -32,7 +32,7 @@ TapTap **H5 小游戏**（不是「小游戏 VM」）。
 | `js/save.js` | 存档编码、校验、分级落盘、自动保存节流 |
 | `js/disc.js` | 光盘绘制层。程序化绘制 + **贴图层**（`SC.disc.setSkin(url)` 换统一贴图，加载失败自动回落） |
 | `js/ui.js` | 4 tab 主界面（首页三块：精选和推荐 / 折扣与活动 / 最近获得）、卡片详情浮层、图鉴增量加载、卡包袋绘制 |
-| `img/disc/` | 光盘贴图目录（**待接入**）。⚠️ 打包清单必须包含 `img/`，漏打会线上白屏 |
+| `img/disc/` | 已启用的六档 WebP 光盘贴图（Q/N/R/SR/SSR/UR）。TapTap 打包必须包含 `img/`；漏打会回退到程序化绘制 |
 
 `data/` 是 `tools/build-pool-split.cjs` 的产物，**不要手改**：改源数据 `../data/pool_v2.json` 后重跑构建。
 
