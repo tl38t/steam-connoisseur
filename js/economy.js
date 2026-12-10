@@ -502,10 +502,15 @@
     const nowLv = T0.levelFromXp(xp);
     if (nowLv <= giftLv) return;
     const groups = {};
+    const unlocked = PK.packsFor(ownedCount).filter((p) => p.unlocked && !p.notForSale && p.id !== 'legend');
     for (let lv = giftLv + 1; lv <= nowLv; lv++) {
       const g = T0.giftAt(lv);
-      if (!g) continue;
-      for (const it of g) groups[it.id] = (groups[it.id] || 0) + it.n;
+      if (g) for (const it of g) groups[it.id] = (groups[it.id] || 0) + it.n;
+      const randomN = T0.randomGiftCountAt(lv);
+      for (let n = 0; n < randomN && unlocked.length; n++) {
+        const picked = unlocked[Math.floor(Math.random() * unlocked.length)];
+        groups[picked.id] = (groups[picked.id] || 0) + 1;
+      }
     }
     const prevLv = giftLv;
     giftLv = nowLv;
