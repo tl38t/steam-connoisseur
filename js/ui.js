@@ -412,6 +412,17 @@
   }
 
   // The artwork supplies both lid poses. Canvas only places the sprites and moves the tear strip.
+  function hasVisibleCaseBody(artwork) {
+    if (!artwork || typeof artwork.getContext !== 'function') return false;
+    try {
+      const ctx = artwork.getContext('2d');
+      const center = ctx.getImageData(artwork.width >> 1, artwork.height >> 1, 1, 1).data;
+      return center[3] > 32;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function paintPackStack(cv, id, width, height, motion) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const pixelWidth = Math.round(width * dpr), pixelHeight = Math.round(height * dpr);
@@ -463,7 +474,11 @@
       ctx.globalAlpha = 1 - flip;
       if (typeBadge?.solid || DISC.hasPackSilhouette?.(id)) {
         ctx.filter = 'none';
-        ctx.drawImage(printedCase(id, hue, Boolean(motion)), left, top, spriteWidth, spriteHeight);
+        let artwork = null;
+        try { artwork = printedCase(id, hue, Boolean(motion)); } catch (_) {}
+        // If the offscreen print layer fails on a device, keep the full case visible.
+        ctx.drawImage(hasVisibleCaseBody(artwork) ? artwork : caseClosed,
+          left, top, spriteWidth, spriteHeight);
       } else {
         ctx.drawImage(caseClosed, left, top, spriteWidth, spriteHeight);
       }
