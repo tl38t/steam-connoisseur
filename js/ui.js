@@ -1393,8 +1393,12 @@
   $('tabbar').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    /* 鉴赏家是浮层入口，不是页面：不切 tab、不重置当前页的 on 态 */
-    if (b.dataset.tab === 'curator') { openCurator(); return; }
+    if (b.dataset.tab === 'curator') {
+      if ($('curator').classList.contains('show')) closeCurator();
+      else openCurator();
+      return;
+    }
+    if ($('curator').classList.contains('show')) closeCurator();
     switchTab(b.dataset.tab);
   });
   $('navOwned').addEventListener('click', () => switchTab('col'));
@@ -1404,6 +1408,7 @@
   /* ---------- 鉴赏家档案 + 天赋树 ---------- */
   const T = window.SC.talents;
   let curatorTab = 'talent';
+  let tabBeforeCurator = null;
   let milestoneSelectedId = null;
   let milestoneScope = 'all';
   let milestoneGroup = 'all';
@@ -2108,8 +2113,20 @@
     else renderMilestones();
   }
   function openCurator() {
+    if (!$('curator').classList.contains('show')) {
+      const active = Array.from($('tabbar').children).find((button) =>
+        button.classList.contains('on') && button.dataset.tab !== 'curator');
+      tabBeforeCurator = active ? active.dataset.tab : 'open';
+    }
     $('curator').classList.add('show');
+    for (const button of $('tabbar').children) button.classList.toggle('on', button.dataset.tab === 'curator');
     renderCurator();
+  }
+  function closeCurator() {
+    $('curator').classList.remove('show');
+    const restoreTab = tabBeforeCurator || 'open';
+    for (const button of $('tabbar').children) button.classList.toggle('on', button.dataset.tab === restoreTab);
+    tabBeforeCurator = null;
   }
   $('cuGiftBtn').addEventListener('click', showGiftClaim);
   $('gcLater').addEventListener('click', closeGiftClaim);
@@ -2117,7 +2134,7 @@
   $('giftClaim').addEventListener('click', (e) => {
     if (e.target.id === 'giftClaim' || e.target.classList.contains('gc-shade')) closeGiftClaim();
   });
-  $('cuClose').addEventListener('click', () => $('curator').classList.remove('show'));
+  $('cuClose').addEventListener('click', closeCurator);
   $('curator').querySelector('.ctabs').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
