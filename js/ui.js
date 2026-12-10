@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 30126)
+Total output lines: 2797
+
 /* 主界面：4 tab（开包 / 图鉴 / 展示位 / 设置），布局照 Steam 手机版。
  *
  * 【启动顺序】卡池 meta+core → attach 经济 → 读档 → 首屏渲染 → 离线结算（分帧）→ 名字/封面后台补
@@ -1402,17 +1405,7 @@
         '<span class="star s-' + CLS[rar] + '">' + RNAME[rar] + '</span>' +
         '<div class="bar"><div class="nm"></div><div class="p"></div></div>';
       el.querySelector('.nm').textContent = DISC.nameOf(i);
-      el.querySelector('.p').textContent = '¥' + (P.priceAt(i) / 100).toFixed(0) + ' · ' +
-        (P.priceAt(i) / 100 / 5000).toFixed(3) + ' 币/秒';
-      el.addEventListener('click', () => openDetail(i));
-      box.appendChild(el);
-      paintSlotArt(el, i);
-    }
-  }
-
-  /* ---------- 设置 ---------- */
-  /* ---------- 运行环境自检（存档能不能跨刷新，全看这一段） ----------
-   * localStorage 是按 origin 分仓的。宿主「预览面板」每次打开都会分配一个新的随机端口
+      el.qu…126 tokens truncated…机端口
    * （实测见过 52347 / 58114 / 59210 / 64566 / 53xxx…），端口一变就是另一个仓：
    * 旧档还在，但读不到了 —— 表现就是「刷新永远从新档（90 币 / 5 张）开始」。
    * 这里在存档同一个 key 空间里记一个启动计数：刷新后这个数字没变大，就是换了仓。
@@ -1566,6 +1559,7 @@
   let milestoneType = 0;
   let milestoneSection = 'collection';
   let specialSelectedId = null;
+  let specialGroupFilter = 'all';
   let specialExpandedTracks = Object.create(null);
   let miscTrack = 'packs';
   let miscSelectedId = null;
@@ -1579,7 +1573,8 @@
     $('cuTitle').style.color = lv.color;
     $('cuExp').textContent = fmt(lv.xp) + ' / ' + fmt(lv.next) + ' XP · 还需 ' + fmt(lv.need);
     $('cuBar').style.width = (lv.inLv * 100).toFixed(1) + '%';
-    $('cuMul').textContent = '+' + ((lv.mul - 1) * 100).toFixed(0) + '% 币获取 · 已收 ' + coinsStr(ECO.ownedCount()) + ' 款';
+    $('cuMul').textContent = '等级 +' + ((lv.mul - 1) * 100).toFixed(0) + '% · 特殊成就 +' +
+      ECO.specialProdBonus() + '% · 已收 ' + coinsStr(ECO.ownedCount()) + ' 款';
     updateGiftButton();
   }
 
@@ -1864,7 +1859,11 @@
   }
 
   function renderSpecialMilestones(box) {
-    const milestones = ECO.specialMilestones();
+    const allMilestones = ECO.specialMilestones();
+    const milestones = allMilestones.filter((m) => specialGroupFilter === 'all' ||
+      (specialGroupFilter === 'live' ? !/^MS-[eECX]-/.test(m.trackId || '')
+        : specialGroupFilter === 'MS-E' ? /^MS-[eE]-/.test(m.trackId || '')
+          : (m.trackId || '').indexOf(specialGroupFilter + '-') === 0));
     const unlockedCount = milestones.filter((m) => m.unlocked).length;
     const summary = document.createElement('div');
     summary.className = 'ms-summary';
@@ -1881,6 +1880,21 @@
     summary.appendChild(head);
     summary.appendChild(tip);
     box.appendChild(summary);
+
+    const filters = document.createElement('div');
+    filters.className = 'ms-groups';
+    for (const item of [
+      { id: 'all', label: '全部' }, { id: 'live', label: '线上已有' },
+      { id: 'MS-C', label: '厂商' }, { id: 'MS-E', label: '系列' }, { id: 'MS-X', label: '跨主题' },
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ms-group' + (specialGroupFilter === item.id ? ' on' : '');
+      button.dataset.specialGroup = item.id;
+      button.textContent = item.label;
+      filters.appendChild(button);
+    }
+    box.appendChild(filters);
 
     if (!milestones.length) { $('cuSum').textContent = '暂无特殊成就'; return; }
 
@@ -1972,7 +1986,9 @@
 
         const reward = document.createElement('div');
         reward.className = 'ms-reward';
-        reward.textContent = '奖励：鉴赏点 ×' + selectedInTrack.talentPoints;
+        reward.textContent = selectedInTrack.rewardPacks > 0
+          ? '奖励：标准包 ×' + selectedInTrack.rewardPacks + ' · 产能 +1%'
+          : '奖励：鉴赏点 ×' + selectedInTrack.talentPoints;
         detail.appendChild(reward);
 
         const claim = document.createElement('button');
@@ -2248,6 +2264,13 @@
     renderCurator();
   });
   $('cuBody').addEventListener('click', (e) => {
+    const specialGroup = e.target.closest('[data-special-group]');
+    if (specialGroup) {
+      specialGroupFilter = specialGroup.dataset.specialGroup;
+      specialSelectedId = null;
+      renderMilestones();
+      return;
+    }
     const trackToggle = e.target.closest('[data-special-track-toggle]');
     if (trackToggle) {
       const trackId = trackToggle.dataset.specialTrackToggle;
@@ -2312,8 +2335,9 @@
     if (!result.ok) { toast(result.reason === 'locked' ? '尚未达成这个里程碑' : '这个里程碑已经领取'); return; }
     playGameSound('reward');
     renderMilestones();
-    renderPacks(); renderHero();
-    if (result.talentPoints) toast('获得 ' + result.talentPoints + ' 鉴赏点，可用于天赋升级', 3000);
+    renderPacks(); renderHero(); curatorHead();
+    if (result.rewardPacks > 0) toast('标准包 ×' + result.rewardPacks + ' 已放入库存，产能永久 +1%', 3000);
+    else if (result.talentPoints) toast('获得 ' + result.talentPoints + ' 鉴赏点，可用于天赋升级', 3000);
     else toast('里程碑奖励已放入库存包', 2600);
   });
   ECO.onTalentChange(() => { if ($('curator').classList.contains('show')) renderCurator(); });

@@ -227,6 +227,10 @@
     },
   ];
 
+  /* 新增的设计合集只扩展「特殊」页；线上已有的图鉴、类型及杂项里程碑保持原样。 */
+  const DESIGNED_SPECIAL_MILESTONES = (window.__SPECIAL_MILESTONES__ && window.__SPECIAL_MILESTONES__.defs) || [];
+  SPECIAL_MILESTONES.push(...DESIGNED_SPECIAL_MILESTONES);
+
   const MISC_MILESTONES = {
     packs: {
       name: '累计开包',
@@ -249,6 +253,7 @@
   /* ---------- 运行时状态 ---------- */
   let POOL = null, BMAPI = null, PK = null;
   let state = null;
+  let specialProdCount = 0;
   let owned = null;            // Uint8Array 位图
   let ownedCount = 0;
   let rarityCnt = [0, 0, 0, 0, 0, 0];
@@ -268,6 +273,7 @@
     PK.clearCandidateCache();       // 候选池的「已收计数」绑定当前 owned，换局必须清
     owned = BMAPI.create(POOL.count());
     state = freshState();
+    specialProdCount = 0;
     return state;
   }
 
@@ -498,7 +504,7 @@
     const t = state && state.talents;
     const lvMul = 1 + 0.01 * (T().levelFromXp(xp) - 1);
     const talentMul = 1 + 0.015 * (t ? (t.prod || 0) : 0);
-    return lvMul * talentMul;
+    return lvMul * talentMul * (1 + 0.01 * specialProdCount);
   }
   function coinsPerSec() { return slotSum / 100 / OUTPUT_DIV * prodMul(); }
   function coinsPerDay() { return coinsPerSec() * 86400; }
@@ -866,13 +872,27 @@
     SPECIAL_MILESTONES.forEach((base) => {
       const titleSet = !!base.titleMatcher;
       const namedSet = Array.isArray(base.gameNames);
+      const appidSet = Array.isArray(base.appids);
       const dynamicSet = titleSet || namedSet;
-      const namesReady = !dynamicSet || !!(POOL && POOL.namesReady());
+      const namesReady = appidSet || dynamicSet ? !!(POOL && POOL.namesReady()) : true;
       const pattern = base.titleMatcher === 'weekday' ? WEEKDAY_TITLE_RE : MONTH_TITLE_RE;
       const games = titleSet
         ? (collectSpecialTitleGames(base.titleMatcher, pattern) || [])
         : namedSet
           ? (collectSpecialNamedGames(base.id, base.gameNames) || [])
+          : appidSet
+            ? base.appids.map((appid) => {
+              const index = POOL.idxOfAppid(appid);
+              return {
+                index,
+                appid,
+                name: index >= 0 && POOL.namesReady()
+                  ? (POOL.nameAt(index) || '游戏 ' + appid)
+                  : index >= 0 ? '名称加载中（' + appid + '）' : '卡池中缺失的游戏（' + appid + '）',
+                available: index >= 0,
+                owned: index >= 0 && hasOwned(index),
+              };
+            })
           : base.games.map((game) => {
             const index = POOL.idxOfAppid(game.appid);
             return Object.assign({}, game, {
@@ -895,7 +915,9 @@
           id: baseId,
           trackId: base.id,
           title: base.title,
-          description: base.description,
+          description: base.description || ('收齐「' + base.collection + '」里的所有游戏。'),
+          category: base.category || 'live',
+          difficulty: base.difficulty || null,
           games,
           currentCount,
           totalCount,
@@ -903,6 +925,8 @@
           label: '全收',
           namesReady,
           talentPoints: base.talentPoints,
+          rewardPacks: base.rewardPacks || 0,
+          prodBonus: base.prodBonus || 0,
           available,
           unlocked: available && totalCount > 0 && currentCount === totalCount,
           claimed: claimed.indexOf(baseId) >= 0,
@@ -944,11 +968,27 @@
     if (!m) return { ok: false, reason: 'missing' };
     if (m.claimed) return { ok: false, reason: 'claimed' };
     if (!m.unlocked) return { ok: false, reason: 'locked' };
-    state.talentPoints = (state.talentPoints || 0) + m.talentPoints;
+    if (m.rewardPacks > 0) {
+      state.packInventory.standard = inventoryCount('standard') + m.rewardPacks;
+      specialProdCount += m.prodBonus || 0;
+    } else {
+      state.talentPoints = (state.talentPoints || 0) + m.talentPoints;
+    }
     state.milestoneClaimed = state.milestoneClaimed || [];
     state.milestoneClaimed.push(m.id);
     touch();
-    return { ok: true, talentPoints: m.talentPoints };
+    return {
+      ok: true,
+      talentPoints: m.rewardPacks > 0 ? 0 : m.talentPoints,
+      rewardPacks: m.rewardPacks || 0,
+      prodBonus: m.prodBonus || 0,
+    };
+  }
+
+  function countClaimedSpecialProdBonuses(claimedIds) {
+    const claimed = new Set(claimedIds || []);
+    return DESIGNED_SPECIAL_MILESTONES.reduce((count, milestone) =>
+      count + (claimed.has('special:' + milestone.id) ? (milestone.prodBonus || 0) : 0), 0);
   }
 
   function miscMilestones(track) {
@@ -1271,6 +1311,7 @@
     state.legendLeft = 0;
     state.legendClaimed = snap.legendClaimed || [];
     state.milestoneClaimed = (snap.milestoneClaimed || []).map(String);
+    specialProdCount = countClaimedSpecialProdBonuses(state.milestoneClaimed);
     state.talents = T().normalizeTalents(snap.talents);
     /* 旧档没有 xp 字段：按当前稀有度计数补算一次新卡 XP（重复卡无从追溯，只能从 0 起）。
      * 不静默塞一个高等级 —— 那会让礼盒在第一次读档时连锁发放几十包，玩家莫名其妙。 */
@@ -1309,6 +1350,7 @@
     placed = []; placedPrice = []; slotSum = 0;
     slotCount = SEED_SLOTS; nextSlotThreshold = SLOT_MILESTONES[0];
     recent = [];
+    specialProdCount = 0;
     xp = 0; giftLv = 1;
     state = freshState();
     seedStarters();
@@ -1395,7 +1437,7 @@
     attach, reset, seedStarters,
     slotsFor, nextSlotAt, offlineCapSec, offlineCapHours, levelInfo,
     coinsPerSec, coinsPerDay, secondsPerPack, slotCards, slotSum: () => slotSum,
-    prodMul, autoCdSec, autoPacksPerHour,
+    prodMul, specialProdBonus: () => specialProdCount, autoCdSec, autoPacksPerHour,
     placeCard, removeSlot, slotPriceAt,
     openBatch, openStockPack, openUntilBroke, optimizeSlots, growSlotsIfNeeded,
     inventoryCount, packInventory, pendingGiftCounts, claimLevelGifts,
