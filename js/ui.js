@@ -659,6 +659,7 @@
     const rar = P.rarityAt(i);
     const el = document.createElement('div');
     el.className = 'rvc';
+    el.dataset.card = String(i);
 
     const cv = document.createElement('canvas');
     el.appendChild(cv);
@@ -684,6 +685,17 @@
     el.addEventListener('click', () => openDetail(i));
     DISC.paintSoloDisc(cv, i, R || 30, false);
     return el;
+  }
+
+  function refreshResultNames() {
+    const cards = document.querySelectorAll('.rvc[data-card]');
+    for (const card of cards) {
+      const name = P.nameAt(Number(card.dataset.card));
+      if (name == null) continue;
+      const label = card.querySelector('.n');
+      if (label) label.textContent = name;
+    }
+    if (window.SC.unbind && window.SC.unbind.refreshNames) window.SC.unbind.refreshNames();
   }
 
   /* 开包结果页：一包几张就显示几张。
@@ -1952,6 +1964,7 @@
       P.loadNames().then(() => {
         /* 名字段是后台加载的，先画出来的卡片会退化成 appid —— 就绪后统一重绘一次 */
         renderRecent();
+        refreshResultNames();
         invalidateCollect();
         if ($('pg-slot').classList.contains('on')) renderSlots();
       });
