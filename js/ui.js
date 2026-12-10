@@ -291,18 +291,22 @@
     ctx.closePath();
   }
 
-  function starPath(ctx, cx, cy, R, r, n) {
-    ctx.beginPath();
-    for (let k = 0; k < n * 2; k++) {
-      const a = -Math.PI / 2 + k * Math.PI / n;
-      const rr = k % 2 ? r : R;
-      const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
-      if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
-    }
-    ctx.closePath();
+  const caseClosed = new Image();
+  const caseOpen = new Image();
+  const casePaints = new WeakMap();
+  function refreshCaseArt() {
+    if (!appReady) return;
+    packsKey = '';
+    renderPacks();
+    renderHero();
+    window.SC.unbind?.refreshCase();
   }
+  caseClosed.onload = refreshCaseArt;
+  caseOpen.onload = () => window.SC.unbind?.refreshCase();
+  caseClosed.src = 'img/pack/jewel-case-closed.webp';
+  caseOpen.src = 'img/pack/jewel-case-open.webp';
 
-  /* 同一套盒子绘制用于商店缩略图和解包舞台。舞台传入封签及盒盖的动作进度。 */
+  // The artwork supplies both lid poses. Canvas only places the sprites and moves the tear strip.
   function paintPackStack(cv, id, width, height, motion) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const pixelWidth = Math.round(width * dpr), pixelHeight = Math.round(height * dpr);
@@ -315,156 +319,66 @@
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
+    if (motion) casePaints.set(cv, [id, width, height, motion]);
+    if (!caseClosed.complete || !caseClosed.naturalWidth) return;
 
-    const hue = PACK_HUE[id] === undefined ? 205 : PACK_HUE[id];
-    const scale = motion ? width / 280 : Math.min(width / 242, height / 180);
-    const hsl = (s, l) => 'hsl(' + hue + ',' + s + '%,' + l + '%)';
-    const gradient = (y0, y1, start, end) => {
-      const g = ctx.createLinearGradient(0, y0, 0, y1);
-      g.addColorStop(0, start);
-      g.addColorStop(1, end);
-      return g;
-    };
-    const face = (points, fill, edge) => {
-      ctx.beginPath();
-      points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-      if (edge) {
-        ctx.strokeStyle = edge;
-        ctx.stroke();
-      }
-    };
-
-    ctx.save();
-    ctx.translate(width / 2, height / 2 - (motion ? 0 : 15 * scale));
-    ctx.scale(scale, scale);
-    ctx.translate(-140, -100);
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 1.7;
-
-    const glass = 'rgba(192,220,240,.74)';
-    const darkGlass = 'rgba(132,166,194,.65)';
-    const open = motion?.open || 0;
+    const hue = PACK_HUE[id] ?? 205;
+    const scale = motion ? width / 280 : Math.min(width / 240, height / 174);
+    const open = caseOpen.naturalWidth ? motion?.open || 0 : 0;
     const pull = motion?.pull || 0;
     const snap = motion?.snap || 0;
-    const back = 66, front = 122;
     const shake = Math.sin(snap * Math.PI * 3) * (1 - snap) * 4;
-    ctx.translate(shake, 0);
 
-    ctx.fillStyle = 'rgba(3,9,17,.42)';
-    ctx.beginPath();
-    ctx.ellipse(140, 154, 115, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.save();
+    ctx.translate(width / 2, motion ? 100 * scale : height / 2 - 86 * scale);
+    ctx.scale(scale, scale);
+    ctx.translate(-140 + shake, 0);
+    ctx.filter = hue === 205 ? 'none' : 'hue-rotate(' + (hue - 205) + 'deg)';
 
-    for (let i = 2; i >= 0; i--) {
-      const y = front + i * 11;
-      face([[27,y],[253,y],[253,y+10],[27,y+10]],
-        gradient(y, y+10, hsl(48, 40), hsl(49, 24)), glass);
-      face([[27,y],[45,y],[45,y+10],[27,y+10]], '#263849', darkGlass);
-      face([[253,y],[233,back+i*11],[233,back+i*11+10],[253,y+10]], '#243b53', darkGlass);
-      face([[189,y+2],[205,y+2],[205,y+5],[189,y+5]], '#839caf');
-    }
-
-    // 盒盖转开时露出圆形盘槽。
-    const top = [[47,back],[233,back],[253,front],[27,front]];
+    const left = 27, top = -97, spriteWidth = 226, spriteHeight = 257;
+    const hingeY = 14;
+    const flip = Math.min(1, Math.max(0, (open - .08) / .24));
     if (open > 0) {
-      face(top, gradient(back, front, hsl(32, 19), hsl(38, 27)), glass);
-      ctx.fillStyle = '#162331';
-      ctx.strokeStyle = '#50687d';
-      ctx.beginPath();
-      ctx.ellipse(140, 96, 68, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#698698';
-      ctx.beginPath();
-      ctx.ellipse(140, 96, 10, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const angle = open * Math.PI * 0.55;
-    const lidY = back + (front - back) * Math.cos(angle) - 47 * Math.sin(angle);
-    const lidSpread = 20 * Math.cos(angle);
-    const lid = [[47,back],[233,back],[233+lidSpread,lidY],[47-lidSpread,lidY]];
-    face(lid, gradient(17, 123, hsl(57, 49), hsl(53, 24)), glass);
-    face([[47,back],[233,back],[231,back+2],[49,back+2]], '#607f98');
-
-    if (open < .38) {
+      // Base and tray stay in place while the illustrated lid unfolds from the hinge.
       ctx.save();
-      ctx.translate(127, (back + lidY) / 2);
-      ctx.scale(1, Math.max(.06, (lidY - back) / 104));
-      ctx.globalAlpha = Math.max(0, 1 - open / .38);
-      const cx = 0, cy = 0, R = 36;
-      const WH = 'rgba(255,255,255,.92)';
-      if (id === 'cjk') {
-        const s2 = R * 0.9;
-        ctx.fillStyle = '#cf3b3b';
-        roundRect(ctx, cx - s2 / 2, cy - s2 / 2, s2, s2, s2 * 0.14); ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.font = '700 ' + (s2 * 0.6).toFixed(1) + 'px "Microsoft YaHei","PingFang SC",sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('中', cx, cy + s2 * 0.03);
-      } else if (id === 'bulk') {
-        for (let k = -1; k <= 1; k++) {
-          ctx.beginPath();
-          ctx.arc(cx + k * R * 0.44, cy + k * R * 0.20, R * 0.38, 0, Math.PI * 2);
-          ctx.fillStyle = k === 0 ? WH : 'rgba(255,255,255,.38)';
-          ctx.fill();
-        }
-        ctx.beginPath(); ctx.arc(cx, cy, R * 0.13, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(8,12,18,.8)'; ctx.fill();
-      } else if (id === 'rare') {
-        const d = R * 0.76;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - d);
-        ctx.lineTo(cx + d * 0.66, cy - d * 0.26);
-        ctx.lineTo(cx, cy + d);
-        ctx.lineTo(cx - d * 0.66, cy - d * 0.26);
-        ctx.closePath();
-        ctx.fillStyle = WH; ctx.fill();
-        ctx.lineWidth = Math.max(1, R * 0.05);
-        ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - d * 0.66, cy - d * 0.26);
-        ctx.lineTo(cx + d * 0.66, cy - d * 0.26);
-        ctx.stroke();
-      } else if (id === 'r' || id === 'sr') {
-        starPath(ctx, cx, cy, R * 0.74, R * 0.31, 5);
-        ctx.fillStyle = WH; ctx.fill();
-        if (id === 'sr') {
-          ctx.lineWidth = Math.max(1, R * 0.09);
-          ctx.strokeStyle = 'rgba(255,255,255,.6)';
-          for (let k = 0; k < 3; k++) {
-            ctx.beginPath();
-            const a0 = k * (Math.PI * 2 / 3) + 0.30;
-            ctx.arc(cx, cy, R * 0.95, a0, a0 + 0.55);
-            ctx.stroke();
-          }
-        }
-      } else {
-        /* standard：单张光盘 */
-        ctx.beginPath(); ctx.arc(cx, cy, R * 0.64, 0, Math.PI * 2);
-        ctx.lineWidth = Math.max(1.5, R * 0.17);
-        ctx.strokeStyle = WH; ctx.stroke();
-        ctx.beginPath(); ctx.arc(cx, cy, R * 0.19, 0, Math.PI * 2);
-        ctx.fillStyle = WH; ctx.fill();
-      }
-  
+      ctx.beginPath(); ctx.rect(0, hingeY, 280, 200); ctx.clip();
+      ctx.drawImage(caseOpen, left, top, spriteWidth, spriteHeight);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(0, hingeY);
+      ctx.scale(1, Math.max(.01, open));
+      ctx.translate(0, -hingeY);
+      ctx.beginPath(); ctx.rect(0, top, 280, hingeY - top); ctx.clip();
+      ctx.drawImage(caseOpen, left, top, spriteWidth, spriteHeight);
       ctx.restore();
     }
+    if (flip < 1) {
+      ctx.globalAlpha = 1 - flip;
+      ctx.drawImage(caseClosed, left, top, spriteWidth, spriteHeight);
+      ctx.globalAlpha = 1;
+    }
+    ctx.filter = 'none';
 
     if (snap < 1) {
-      const drift = snap * 66;
-      const split = 98 - pull * 29;
+      const drift = snap * 66, lift = pull * 32, split = 76 - lift;
+      function strip(points, start, end) {
+        ctx.beginPath();
+        points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath();
+        const ink = ctx.createLinearGradient(178, 0, 218, 0);
+        ink.addColorStop(0, start);
+        ink.addColorStop(1, end);
+        ctx.fillStyle = ink;
+        ctx.fill();
+      }
       ctx.globalAlpha = 1 - snap;
-      face([[176,back-drift-pull*25],[207,back-drift-pull*25],[216+drift,split-drift],[182+drift,split-drift]],
-        gradient(40, 110, '#3c556e', '#26384c'));
-      face([[182-drift*.4,split+drift],[216-drift*.4,split+drift],[222-drift*.9,154+drift],[184-drift*.9,154+drift]],
-        gradient(90, 156, '#30475f', '#1c2938'));
-      const tabX = 177 + drift, tabY = 58 - pull * 28 - drift;
-      roundRect(ctx, tabX, tabY, 25, 13, 3);
-      ctx.fillStyle = hsl(61, 70);
+      strip([[174,12-lift-drift],[200,12-lift-drift],[210+drift,split-drift],[180+drift,split-drift]],
+        '#3d546c', '#26374b');
+      strip([[180-drift*.4,split+drift],[210-drift*.4,split+drift],[218-drift,158+drift],[187-drift,158+drift]],
+        '#314960', '#202e3e');
+      roundRect(ctx, 173 + drift, 7 - lift - drift, 22, 12, 3);
+      ctx.fillStyle = 'hsl(' + hue + ',59%,72%)';
       ctx.fill();
     }
     ctx.restore();
@@ -481,8 +395,13 @@
       cv.removeAttribute('aria-label');
     }
   }
-  (window.SC.ui = window.SC.ui || {}).paintPackStack = paintPackStack;
-
+  Object.assign(window.SC.ui = window.SC.ui || {}, {
+    paintPackStack,
+    refreshPackStack(cv) {
+      const args = casePaints.get(cv);
+      if (args) paintPackStack(cv, ...args);
+    },
+  });
 
   function updatePager() {
     const box = $('packs');

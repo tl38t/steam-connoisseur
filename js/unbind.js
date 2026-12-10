@@ -66,10 +66,10 @@
     '#ub-root .ub-rarity:after{content:"";position:absolute;left:4px;right:2px;bottom:-5px;height:1px;',
       'background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.9}',
 
-    '#ub-root .ub-wrap{position:absolute;left:calc(50% - 140px);top:calc(50% - 104px);width:280px;height:200px;z-index:5;',
+    '#ub-root .ub-wrap{position:absolute;left:calc(50% - 140px);top:calc(50% - 204px);width:280px;height:300px;z-index:5;',
       'pointer-events:none;transition:opacity .24s ease}',
     '#ub-root .ub-wrap.leaving{opacity:0}',
-    '#ub-root .ub-band{position:absolute;left:calc(50% + 25px);top:calc(50% - 57px);width:67px;height:107px;z-index:30;',
+    '#ub-root .ub-band{position:absolute;left:calc(50% + 25px);top:calc(50% - 114px);width:67px;height:167px;z-index:30;',
       'padding:0;border:0;background:transparent;cursor:grab;touch-action:none}',
     '#ub-root .ub-band.dragging{cursor:grabbing}',
     '#ub-root .ub-band.burst{pointer-events:none;visibility:hidden}',
@@ -360,7 +360,7 @@
 
   /* ---------- 搭建每一包 ---------- */
   function paintCase(pull, snap, open){
-    SC.ui.paintPackStack(el.wrap, job.pack && job.pack.id, 280, 200, { pull: pull, snap: snap, open: open });
+    SC.ui.paintPackStack(el.wrap, job.pack && job.pack.id, 280, 300, { pull: pull, snap: snap, open: open });
   }
 
   function animateCase(my){
@@ -566,7 +566,7 @@
   }
 
   /* ---------- 逐张 ---------- */
-  var DISC_WAIT = 'translate(0px,45px) scale(.68,.26) rotate(-9deg)';
+  var DISC_WAIT = 'translate(0px,-12px) scale(.68,.26) rotate(-9deg)';
   var DISC_ON = 'translate(0px,-58px) scale(1.15) rotate(-2.5deg)';
   var DISC_OFF = 'translate(0px,46px) scale(.86) rotate(4deg)';
   function progReset(){
@@ -750,6 +750,7 @@
   SC.unbind = {
     play: play,
     refreshNames: refreshNames,
+    refreshCase: function(){ if (busy) SC.ui.refreshPackStack(el.wrap); },
     mute: function(m){ SFX.mute(m); },
     isMuted: function(){ return SFX.isMuted(); },
     sound: function(kind){
