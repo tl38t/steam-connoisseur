@@ -434,12 +434,15 @@
     const bmHas = BMAPI.has, bmSet = BMAPI.set;
     let k = 0;
     const want = (times === undefined || times === null) ? 0x7fffffff : (times | 0);
+    const free = o.free === true;
 
-    while (k < want && state.coins >= price) {
+    while (k < want && (free || state.coins >= price)) {
       if (budgetMs && (k & 255) === 0 && Date.now() - t0 > budgetMs) break;
       k++;
-      state.coins -= price;
-      res.spent += price;
+      if (!free) {
+        state.coins -= price;
+        res.spent += price;
+      }
       const got = PK.drawPack(pack, cand, rnd, drawBuf);
       /* 新存档的第一包：第 5 张（下标 4）固定《影之刃零》；包不足 5 张就放最后一张。
        * 带保底的包（中文/稀有/名人）不参与，否则替换掉末位会破坏保底承诺。 */
@@ -483,7 +486,7 @@
     if (bestRarity > (state.stats.best || 0)) state.stats.best = bestRarity;
     if (res.packs) state.bought[pack.id] = (state.bought[pack.id] || 0) + res.packs;
     if (res.packs) touch();
-    /* 升级礼盒：连跳多级合并成一次开包，且不再触发下一层礼盒（用 noGift 标志防递归）。
+    /* 升级礼盒免费开启：连跳多级合并发放，且不再触发下一层礼盒（用 noGift 防递归）。
      * 礼盒开出的卡同样给 XP，但等级在本次调用内不再回灌 —— 避免自激。 */
     if (!o.noGift && giftLv < T().levelFromXp(xp)) grantLevelGifts(res, o);
     /* 礼盒开包也花币，必须在它之后刷新 res.coins —— 否则 result 里的币数是礼盒前的旧值。 */
@@ -510,7 +513,7 @@
     for (const id in groups) {
       const p = PK.PACKS[id];
       if (!p) continue;
-      const r = openBatch(p, groups[id], { noGift: true, budgetMs: o.budgetMs || 0 });
+      const r = openBatch(p, groups[id], { noGift: true, free: true });
       if (!r.packs) continue;
       any = true;
       parent.giftPacks = (parent.giftPacks || 0) + r.packs;
