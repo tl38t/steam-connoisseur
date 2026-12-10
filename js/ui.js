@@ -1455,6 +1455,7 @@
   /* ---------- 鉴赏家档案 + 天赋树 ---------- */
   const T = window.SC.talents;
   let curatorTab = 'talent';
+  let milestoneSelectedId = null;
 
   function curatorHead() {
     const lv = ECO.levelInfo();
@@ -1560,62 +1561,112 @@
     const summaryCount = document.createElement('div');
     summaryCount.className = 'ms-summary-count';
     summaryCount.textContent = fmt(owned) + ' / ' + fmt(total) + ' 款游戏';
-    const summaryTrack = document.createElement('div');
-    summaryTrack.className = 'ms-track';
-    const summaryFill = document.createElement('i');
-    summaryFill.style.width = Math.min(100, pct).toFixed(2) + '%';
-    summaryTrack.appendChild(summaryFill);
     const summaryTip = document.createElement('small');
-    summaryTip.textContent = '按全池已收集比例计算；领取后礼包进入库存。必得包需至少有 5 款未收集游戏才能开启。';
+    summaryTip.textContent = '点选进度线上的节点查看奖励并领取。必得包需至少有 5 款未收集游戏才能开启。';
     summary.appendChild(summaryHead);
     summary.appendChild(summaryCount);
-    summary.appendChild(summaryTrack);
     summary.appendChild(summaryTip);
     box.appendChild(summary);
 
     let claimedTotal = 0;
-    for (const m of milestones) {
-      if (m.claimed) claimedTotal++;
-      const card = document.createElement('section');
-      card.className = 'ms-card' + (m.claimed ? ' claimed' : m.unlocked ? ' ready' : '');
-      const head = document.createElement('div');
-      head.className = 'ms-card-head';
-      const title = document.createElement('b');
-      title.textContent = '图鉴达成 ' + m.percent + '%';
-      const status = document.createElement('span');
-      status.className = 'ms-status';
-      status.textContent = m.claimed ? '已领取' : m.unlocked ? '可领取' : '未达成';
-      head.appendChild(title);
-      head.appendChild(status);
-
-      const threshold = Math.ceil(total * m.percent / 100);
-      const progress = document.createElement('div');
-      progress.className = 'ms-card-progress';
-      progress.textContent = '已收 ' + fmt(owned) + ' / ' + fmt(threshold) + ' 款';
-
-      const reward = document.createElement('div');
-      reward.className = 'ms-reward';
-      reward.textContent = '奖励：' + Object.keys(m.rewards).map((id) => {
-        const pack = PK.PACKS[id];
-        const name = id === 'standard' ? '标准包' : (pack ? pack.name : id);
-        return name + ' ×' + m.rewards[id];
-      }).join(' + ');
-
-      const button = document.createElement('button');
-      button.className = 'ms-claim';
-      button.dataset.milestone = m.id;
-      button.disabled = !m.unlocked || m.claimed;
-      button.textContent = m.claimed ? '已领取' : m.unlocked ? '领取奖励' : '未达成';
-
-      card.appendChild(head);
-      card.appendChild(progress);
-      card.appendChild(reward);
-      card.appendChild(button);
-      box.appendChild(card);
+    for (const m of milestones) if (m.claimed) claimedTotal++;
+    if (!milestones.length) {
+      $('cuSum').textContent = '暂无里程碑';
+      return;
     }
+
+    const thresholds = milestones.map((m) => m.percent);
+    let stage = 0;
+    if (pct >= thresholds[thresholds.length - 1]) stage = milestones.length;
+    else if (pct > 0) {
+      let i = 0;
+      while (i < thresholds.length && pct >= thresholds[i]) i++;
+      if (i === 0) stage = pct / thresholds[0];
+      else stage = i + (pct - thresholds[i - 1]) / (thresholds[i] - thresholds[i - 1]);
+    }
+
+    const route = document.createElement('div');
+    route.className = 'ms-route';
+    const line = document.createElement('div');
+    line.className = 'ms-route-line';
+    const fill = document.createElement('i');
+    fill.style.width = Math.min(100, stage / milestones.length * 100).toFixed(2) + '%';
+    line.appendChild(fill);
+    route.appendChild(line);
+
+    const nodes = document.createElement('div');
+    nodes.className = 'ms-nodes';
+    let selected = milestones.find((m) => m.id === milestoneSelectedId);
+    if (!selected) selected = milestones.find((m) => m.unlocked && !m.claimed) ||
+      milestones.find((m) => !m.claimed) || milestones[milestones.length - 1];
+    milestoneSelectedId = selected.id;
+
+    for (const m of milestones) {
+      const node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'ms-node' + (m.claimed ? ' claimed' : m.unlocked ? ' ready' : '') +
+        (m.id === selected.id ? ' selected' : '');
+      node.dataset.milestoneSelect = m.id;
+      const packNames = Object.keys(m.rewards).map((id) => {
+        const pack = PK.PACKS[id];
+        return (id === 'standard' ? '标准包' : (pack ? pack.name : id)) + ' ×' + m.rewards[id];
+      }).join(' + ');
+      node.title = m.percent + '% · ' + packNames;
+      node.setAttribute('aria-label', m.percent + '% 图鉴里程碑，' + packNames +
+        (m.claimed ? '，已领取' : m.unlocked ? '，可领取' : '，未达成'));
+
+      const dot = document.createElement('i');
+      dot.className = 'ms-dot';
+      dot.textContent = m.claimed ? '✓' : m.unlocked ? '!' : '';
+      const label = document.createElement('b');
+      label.textContent = m.percent + '%';
+      node.appendChild(dot);
+      node.appendChild(label);
+      nodes.appendChild(node);
+    }
+    route.appendChild(nodes);
+    box.appendChild(route);
+
+    const threshold = Math.ceil(total * selected.percent / 100);
+    const detail = document.createElement('section');
+    detail.className = 'ms-detail' + (selected.claimed ? ' claimed' : selected.unlocked ? ' ready' : '');
+    const head = document.createElement('div');
+    head.className = 'ms-detail-head';
+    const title = document.createElement('b');
+    title.textContent = '图鉴达成 ' + selected.percent + '%';
+    const status = document.createElement('span');
+    status.className = 'ms-status';
+    status.textContent = selected.claimed ? '已领取' : selected.unlocked ? '可领取' : '未达成';
+    head.appendChild(title);
+    head.appendChild(status);
+
+    const progress = document.createElement('div');
+    progress.className = 'ms-detail-progress';
+    progress.textContent = selected.unlocked
+      ? '已收 ' + fmt(owned) + ' / ' + fmt(threshold) + ' 款'
+      : '已收 ' + fmt(owned) + ' / ' + fmt(threshold) + ' 款 · 还差 ' + fmt(threshold - owned) + ' 款';
+
+    const reward = document.createElement('div');
+    reward.className = 'ms-reward';
+    reward.textContent = '奖励：' + Object.keys(selected.rewards).map((id) => {
+      const pack = PK.PACKS[id];
+      const name = id === 'standard' ? '标准包' : (pack ? pack.name : id);
+      return name + ' ×' + selected.rewards[id];
+    }).join(' + ');
+
+    const button = document.createElement('button');
+    button.className = 'ms-claim';
+    button.dataset.milestone = selected.id;
+    button.disabled = !selected.unlocked || selected.claimed;
+    button.textContent = selected.claimed ? '已领取' : selected.unlocked ? '领取奖励' : '尚未达成';
+
+    detail.appendChild(head);
+    detail.appendChild(progress);
+    detail.appendChild(reward);
+    detail.appendChild(button);
+    box.appendChild(detail);
     $('cuSum').textContent = '已领取 ' + claimedTotal + ' / ' + milestones.length + ' 项';
   }
-
   function renderAbout() {
     const box = $('cuBody');
     box.innerHTML = '';
@@ -1751,6 +1802,12 @@
     renderCurator();
   });
   $('cuBody').addEventListener('click', (e) => {
+    const node = e.target.closest('[data-milestone-select]');
+    if (node) {
+      milestoneSelectedId = node.dataset.milestoneSelect;
+      renderMilestones();
+      return;
+    }
     const button = e.target.closest('[data-milestone]');
     if (!button) return;
     const result = ECO.claimCollectionMilestone(button.dataset.milestone);
