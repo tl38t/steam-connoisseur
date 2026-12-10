@@ -25,12 +25,12 @@
    * screen 程序化路径里彩虹层的合成模式：深色盘用 screen，浅色盘用 overlay
    */
   const MEDIA = [
-    { t: 0, inner: '#ded9c8', outer: '#85847a', iri: .16, hub: '#55544c', scratch: 1.00, txt: 'rgba(36,34,28,.74)', screen: false, tint: '#c9c2b0' },  // ?
-    { t: 1, inner: '#3a3a44', outer: '#0b0b10', iri: .40, hub: '#15151a', scratch: .30, txt: 'rgba(255,255,255,.72)', screen: true,  tint: '#3b4553' },  // N
-    { t: 2, inner: '#33333c', outer: '#07070b', iri: .62, hub: '#101014', scratch: .05, txt: 'rgba(255,255,255,.80)', screen: true,  tint: '#27506e' },  // R
-    { t: 3, inner: '#f1f4f9', outer: '#98a1b0', iri: .26, hub: '#5b616e', scratch: .20, txt: 'rgba(28,32,40,.70)', screen: false, tint: '#cfe3f2' },      // SR
-    { t: 4, inner: '#f2f6ff', outer: '#6d7fa0', iri: 1.00, hub: '#2c3648', scratch: .05, txt: 'rgba(18,26,38,.74)', screen: false, tint: '#a259f7' },      // SSR
-    { t: 5, inner: '#ffeba6', outer: '#b8890c', iri: .30, hub: '#7d5f10', scratch: .10, txt: 'rgba(58,40,0,.80)', screen: false, tint: '#f0b429' },        // UR
+    { t: 0, inner: '#d4d7da', outer: '#737a81', iri: .16, hub: '#555b61', scratch: 1.00, txt: 'rgba(28,30,34,.74)', screen: false, tint: '#989ea4' },  // ? gray
+    { t: 1, inner: '#f4f6f8', outer: '#b8c1ca', iri: .24, hub: '#7a838d', scratch: .30, txt: 'rgba(40,44,50,.72)', screen: false, tint: '#eff2f5' },  // N white
+    { t: 2, inner: '#dff7e4', outer: '#32854a', iri: .62, hub: '#1a4e2b', scratch: .05, txt: 'rgba(255,255,255,.80)', screen: true, tint: '#40c963' },  // R green
+    { t: 3, inner: '#e4f1ff', outer: '#347cc6', iri: .42, hub: '#1b4e87', scratch: .20, txt: 'rgba(18,31,47,.72)', screen: false, tint: '#4a98f0' },  // SR blue
+    { t: 4, inner: '#f1e4ff', outer: '#7541a1', iri: .85, hub: '#48225f', scratch: .05, txt: 'rgba(25,17,35,.72)', screen: false, tint: '#ab62e8' },  // SSR purple
+    { t: 5, inner: '#fff0ff', outer: '#74608d', iri: 1.25, hub: '#4d3d63', scratch: .10, txt: 'rgba(40,23,50,.76)', screen: true, tint: '#d27ae8' },  // UR rainbow
   ];
 
   /* 每个游戏取「类型包」里最具体的一类作光盘角标；8 组色相沿用类型包配色。 */
@@ -299,12 +299,22 @@
     ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.lineWidth = Math.max(1, R * .009); ctx.stroke();
   }
 
-  /* 盘面本体（贴图）：圆裁切 + 档位专属图不染色 / 共用图按稀有度轻染 */
+  /* 盘面本体（贴图）：保持云纹和高光，只把档位专属盘图映射到统一色相。 */
+  const SKIN_FILTERS = {
+    0: 'grayscale(1) contrast(1.06)',
+    2: 'hue-rotate(260deg) saturate(1.12)',
+    3: 'hue-rotate(295deg) saturate(1.12)',
+    4: 'hue-rotate(235deg) saturate(1.14)',
+  };
+
   function drawSkinBody(ctx, cx, cy, R, img, media) {
     const specific = !!SKIN.imgs[media.t];
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+    const filter = specific ? SKIN_FILTERS[media.t] : null;
+    if (filter && 'filter' in ctx) ctx.filter = filter;
     ctx.drawImage(img, cx - R, cy - R, R * 2, R * 2);
+    if (filter && 'filter' in ctx) ctx.filter = 'none';
     if (!specific) {
       ctx.globalCompositeOperation = 'overlay';
       ctx.globalAlpha = media.t === 0 ? .18 : .42;
