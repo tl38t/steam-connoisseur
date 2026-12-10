@@ -246,6 +246,7 @@
     const inventory = ECO.packInventory();
     const list = PK.packsFor(owned).filter((p) => p.id !== 'legend' && (p.unlocked || (inventory[p.id] || 0) > 0));
     if ((inventory.legend || 0) > 0) list.push(PK.PACKS.legend);
+    for (const id of ['newcard', 'super']) if ((inventory[id] || 0) > 0) list.push(PK.PACKS[id]);
     /* 有库存包排在前面；相同库存状态保留原货架顺序。 */
     list.sort((a, b) => Number((inventory[b.id] || 0) > 0) - Number((inventory[a.id] || 0) > 0));
     /* 存档里可能停在一个此刻不可见且没有库存的包，回落到标准包。 */
@@ -261,7 +262,7 @@
         '<div class="art"><canvas></canvas><span class="cnt">×' + (inventory[p.id] || 0) + '</span></div>' +
         '<div class="meta">' +
         '<div class="nm">' + p.name + '</div>' +
-        '<div class="sub">' + priceStr(p) + ' 币 · 内含 ' + p.cards + ' 款游戏</div>' +
+        '<div class="sub">' + (p.notForSale ? '里程碑奖励 · ' : priceStr(p) + ' 币 · ') + '内含 ' + p.cards + ' 款游戏</div>' +
         '</div>';
       el.addEventListener('click', () => {
         st.packId = p.id;
@@ -631,7 +632,10 @@
       return;
     }
     const r = stock ? ECO.openStockPack(p) : ECO.openBatch(p, 1);
-    if (!r || r.exhausted) { toast('这个包已经抽干了，换一个包'); return; }
+    if (!r || r.exhausted) {
+      toast(p.newOnly ? '必得包需要至少 5 款未收集游戏，库存已保留' : '这个包已经抽干了，换一个包');
+      return;
+    }
     /* renderPacks 不能漏：类型包是按「已收该类 10 款」动态开放的，
      * 只刷 top/recent/hero 的话，新解锁的包要等下一次 renderAll（读档/离线结算）才出现。 */
     renderTop(); renderRecent(); renderHero(); renderPacks();
@@ -645,6 +649,7 @@
     invalidateCollect();
     const notices = [];
     if (r.giftPacks) notices.push('鉴赏家升级，礼盒 ' + r.giftPacks + ' 包待领取');
+    if (r.legendGained) notices.push('收藏里程碑：名人包 ×' + r.legendGained + ' 已放入库存');
     if (r.newCount === 0) notices.push('全是重复卡，返还 ' + Math.round(r.refunded) + ' 币');
     if (notices.length) toast(notices.join(' · '), 3200);
   }
@@ -780,6 +785,7 @@
     const p = PK.PACKS[s.packId];
     const meta = ['离线 ' + (s.capped / 3600).toFixed(1) + ' 小时'];
     if (s.giftLevels) meta.push('鉴赏家升级 ×' + s.giftLevels + ' · 礼盒 ' + (s.giftPacks || 0) + ' 包待领取');
+    if (s.legendGained) meta.push('收藏里程碑：名人包 ×' + s.legendGained + ' 已放入库存');
     if (s.locked) meta.push('自动开包需收集 ' + fmt(ECO.AUTO_UNLOCK_OWNED) + ' 款后开放');
     else if (s.packs === 0 && s.gain > 0) meta.push('金币不足以开启一包');
     else if (s.packs === 0 && s.gain <= 0) meta.push('本次没有离线收益');
@@ -1533,6 +1539,83 @@
       (branches.reduce((s, b) => s + b.levels, 0) - branches.reduce((s, b) => s + ECO.talentInfo(b.id).lv, 0)) + ' 格未点';
   }
 
+  function renderMilestones() {
+    const box = $('cuBody');
+    box.innerHTML = '';
+    const milestones = ECO.collectionMilestones();
+    const owned = ECO.ownedCount();
+    const total = P.count();
+    const pct = total ? owned / total * 100 : 0;
+
+    const summary = document.createElement('div');
+    summary.className = 'ms-summary';
+    const summaryHead = document.createElement('div');
+    summaryHead.className = 'ms-summary-head';
+    const summaryTitle = document.createElement('b');
+    summaryTitle.textContent = '图鉴完成度';
+    const summaryPct = document.createElement('strong');
+    summaryPct.textContent = pct.toFixed(pct < 1 ? 3 : 2) + '%';
+    summaryHead.appendChild(summaryTitle);
+    summaryHead.appendChild(summaryPct);
+    const summaryCount = document.createElement('div');
+    summaryCount.className = 'ms-summary-count';
+    summaryCount.textContent = fmt(owned) + ' / ' + fmt(total) + ' 款游戏';
+    const summaryTrack = document.createElement('div');
+    summaryTrack.className = 'ms-track';
+    const summaryFill = document.createElement('i');
+    summaryFill.style.width = Math.min(100, pct).toFixed(2) + '%';
+    summaryTrack.appendChild(summaryFill);
+    const summaryTip = document.createElement('small');
+    summaryTip.textContent = '按全池已收集比例计算；领取后礼包进入库存。必得包需至少有 5 款未收集游戏才能开启。';
+    summary.appendChild(summaryHead);
+    summary.appendChild(summaryCount);
+    summary.appendChild(summaryTrack);
+    summary.appendChild(summaryTip);
+    box.appendChild(summary);
+
+    let claimedTotal = 0;
+    for (const m of milestones) {
+      if (m.claimed) claimedTotal++;
+      const card = document.createElement('section');
+      card.className = 'ms-card' + (m.claimed ? ' claimed' : m.unlocked ? ' ready' : '');
+      const head = document.createElement('div');
+      head.className = 'ms-card-head';
+      const title = document.createElement('b');
+      title.textContent = '图鉴达成 ' + m.percent + '%';
+      const status = document.createElement('span');
+      status.className = 'ms-status';
+      status.textContent = m.claimed ? '已领取' : m.unlocked ? '可领取' : '未达成';
+      head.appendChild(title);
+      head.appendChild(status);
+
+      const threshold = Math.ceil(total * m.percent / 100);
+      const progress = document.createElement('div');
+      progress.className = 'ms-card-progress';
+      progress.textContent = '已收 ' + fmt(owned) + ' / ' + fmt(threshold) + ' 款';
+
+      const reward = document.createElement('div');
+      reward.className = 'ms-reward';
+      reward.textContent = '奖励：' + Object.keys(m.rewards).map((id) => {
+        const pack = PK.PACKS[id];
+        const name = id === 'standard' ? '标准包' : (pack ? pack.name : id);
+        return name + ' ×' + m.rewards[id];
+      }).join(' + ');
+
+      const button = document.createElement('button');
+      button.className = 'ms-claim';
+      button.dataset.milestone = m.id;
+      button.disabled = !m.unlocked || m.claimed;
+      button.textContent = m.claimed ? '已领取' : m.unlocked ? '领取奖励' : '未达成';
+
+      card.appendChild(head);
+      card.appendChild(progress);
+      card.appendChild(reward);
+      card.appendChild(button);
+      box.appendChild(card);
+    }
+    $('cuSum').textContent = '已领取 ' + claimedTotal + ' / ' + milestones.length + ' 项';
+  }
+
   function renderAbout() {
     const box = $('cuBody');
     box.innerHTML = '';
@@ -1645,7 +1728,9 @@
 
   function renderCurator() {
     curatorHead();
-    if (curatorTab === 'talent') renderTalents(); else renderAbout();
+    if (curatorTab === 'talent') renderTalents();
+    else if (curatorTab === 'about') renderAbout();
+    else renderMilestones();
   }
   function openCurator() {
     $('curator').classList.add('show');
@@ -1664,6 +1749,15 @@
     curatorTab = b.dataset.ctab;
     for (const x of $('curator').querySelectorAll('.ctabs button')) x.classList.toggle('on', x === b);
     renderCurator();
+  });
+  $('cuBody').addEventListener('click', (e) => {
+    const button = e.target.closest('[data-milestone]');
+    if (!button) return;
+    const result = ECO.claimCollectionMilestone(button.dataset.milestone);
+    if (!result.ok) { toast(result.reason === 'locked' ? '图鉴进度还未达到这个里程碑' : '这个里程碑已经领取'); return; }
+    renderMilestones();
+    renderPacks(); renderHero();
+    toast('里程碑奖励已放入库存包', 2600);
   });
   ECO.onTalentChange(() => { if ($('curator').classList.contains('show')) renderCurator(); });
 
