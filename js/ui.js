@@ -1826,7 +1826,7 @@
     name.textContent = selected.title;
     const status = document.createElement('span');
     status.className = 'ms-status';
-    status.textContent = !selected.available ? '游戏不在卡池' :
+    status.textContent = selected.namesReady === false ? '名称库加载中' : !selected.available ? '游戏不在卡池' :
       selected.claimed ? '已领取' : selected.unlocked ? '可领取' : '未完成';
     head2.appendChild(name);
     head2.appendChild(status);
@@ -1834,7 +1834,7 @@
 
     const description = document.createElement('div');
     description.className = 'ms-detail-progress';
-    description.textContent = selected.description;
+    description.textContent = selected.description + ' · 已收集 ' + selected.currentCount + ' / ' + selected.totalCount;
     detail.appendChild(description);
 
     const games = document.createElement('div');
