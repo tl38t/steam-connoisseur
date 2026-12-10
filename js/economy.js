@@ -119,6 +119,30 @@
     }));
   }
 
+  function collectSpecialNamedGames(key, titles) {
+    if (!POOL || !POOL.namesReady()) return null;
+    const cacheKey = 'named:' + key;
+    if (!SPECIAL_TITLE_GAMES[cacheKey]) {
+      const wanted = new Map();
+      titles.forEach((name, index) => wanted.set(String(name).toLowerCase(), index));
+      const found = new Map();
+      for (let i = 0; i < POOL.count(); i++) {
+        const name = POOL.nameAt(i);
+        if (!name) continue;
+        const targetIndex = wanted.get(name.toLowerCase());
+        if (targetIndex != null && !found.has(targetIndex)) {
+          found.set(targetIndex, { index: i, appid: POOL.appidAt(i), name });
+        }
+      }
+      SPECIAL_TITLE_GAMES[cacheKey] = titles.map((name, index) =>
+        found.get(index) || { index: -1, appid: null, name });
+    }
+    return SPECIAL_TITLE_GAMES[cacheKey].map((game) => Object.assign({}, game, {
+      available: game.index >= 0,
+      owned: game.index >= 0 && hasOwned(game.index),
+    }));
+  }
+
   const SPECIAL_MILESTONES = [
     {
       id: 'bread-surgery', title: '主刀医生，面包患者',
@@ -170,6 +194,35 @@
       id: 'month-titles', title: '月月不休',
       description: '把名称含有 January–December、中文月份或日文数字月份的游戏都收进图鉴。',
       titleMatcher: 'month',
+      talentPoints: 5,
+    },
+    {
+      id: 'valve-catalog', title: '1、2…4',
+      description: '收齐 V 社代表作：系列编号停在 2，Left 4 Dead 又把数字带到了 4。',
+      gameNames: [
+        'Half-Life', 'Half-Life 2', 'Portal', 'Portal 2',
+        'Left 4 Dead 2', 'Team Fortress 2', 'Dota 2',
+      ],
+      talentPoints: 5,
+    },
+    {
+      id: 'capcom-catalog', title: '魔物猎人铁定留守PSV',
+      description: '收齐卡普空在生化危机、魔物猎人、街霸和鬼泣里的代表作。',
+      gameNames: [
+        'Resident Evil 2', 'Resident Evil 3', 'Resident Evil 4',
+        'Resident Evil 7 Biohazard', 'Resident Evil Village',
+        'Monster Hunter: World', 'MONSTER HUNTER RISE',
+        'Street Fighter 6', 'Devil May Cry 5',
+      ],
+      talentPoints: 5,
+    },
+    {
+      id: 'paradox-catalog', title: '大奸大恶',
+      description: '收齐五款 P 社大地图战略游戏：殖民、扩张、改写历史，罪证齐全。',
+      gameNames: [
+        'Europa Universalis IV', 'Hearts of Iron IV',
+        'Crusader Kings III', 'Stellaris', 'Victoria 3',
+      ],
       talentPoints: 5,
     },
   ];
@@ -812,21 +865,27 @@
     const out = [];
     SPECIAL_MILESTONES.forEach((base) => {
       const titleSet = !!base.titleMatcher;
-      const namesReady = !titleSet || !!(POOL && POOL.namesReady());
+      const namedSet = Array.isArray(base.gameNames);
+      const dynamicSet = titleSet || namedSet;
+      const namesReady = !dynamicSet || !!(POOL && POOL.namesReady());
       const pattern = base.titleMatcher === 'weekday' ? WEEKDAY_TITLE_RE : MONTH_TITLE_RE;
       const games = titleSet
         ? (collectSpecialTitleGames(base.titleMatcher, pattern) || [])
-        : base.games.map((game) => {
-          const index = POOL.idxOfAppid(game.appid);
-          return Object.assign({}, game, {
-            index,
-            available: index >= 0,
-            owned: index >= 0 && hasOwned(index),
+        : namedSet
+          ? (collectSpecialNamedGames(base.id, base.gameNames) || [])
+          : base.games.map((game) => {
+            const index = POOL.idxOfAppid(game.appid);
+            return Object.assign({}, game, {
+              index,
+              available: index >= 0,
+              owned: index >= 0 && hasOwned(index),
+            });
           });
-        });
       const available = titleSet
         ? namesReady && games.length > 0
-        : games.every((game) => game.available);
+        : namedSet
+          ? namesReady && games.length === base.gameNames.length && games.every((game) => game.available)
+          : games.every((game) => game.available);
       const currentCount = games.reduce((count, game) => count + (game.owned ? 1 : 0), 0);
       const totalCount = games.length;
       const baseId = 'special:' + base.id;
@@ -840,6 +899,7 @@
           currentCount,
           totalCount,
           targetCount: totalCount,
+          label: namedSet ? '全收' : undefined,
           namesReady,
           talentPoints: base.talentPoints,
           available,
