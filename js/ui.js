@@ -246,6 +246,8 @@
     const inventory = ECO.packInventory();
     const list = PK.packsFor(owned).filter((p) => p.id !== 'legend' && (p.unlocked || (inventory[p.id] || 0) > 0));
     if ((inventory.legend || 0) > 0) list.push(PK.PACKS.legend);
+    /* 有库存包排在前面；相同库存状态保留原货架顺序。 */
+    list.sort((a, b) => Number((inventory[b.id] || 0) > 0) - Number((inventory[a.id] || 0) > 0));
     /* 存档里可能停在一个此刻不可见且没有库存的包，回落到标准包。 */
     if (!list.some((p) => p.id === st.packId)) st.packId = 'standard';
     const key = st.packId + '|' + list.map((p) => p.id + ':' + packPrice(p) + ':' + (inventory[p.id] || 0)).join(',');
