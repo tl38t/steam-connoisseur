@@ -322,6 +322,7 @@
     if (motion) casePaints.set(cv, [id, width, height, motion]);
     if (!caseClosed.complete || !caseClosed.naturalWidth) return;
 
+    const typeBadge = DISC.typeBadgeInfo(id);
     const hue = PACK_HUE[id] ?? 205;
     const scale = motion ? width / 280 : Math.min(width / 240, height / 174);
     const open = caseOpen.naturalWidth ? motion?.open || 0 : 0;
@@ -356,6 +357,23 @@
     if (flip < 1) {
       ctx.globalAlpha = 1 - flip;
       ctx.drawImage(caseClosed, left, top, spriteWidth, spriteHeight);
+      if (typeBadge?.solid) {
+        // Print the symbol on the paper insert, inside the clear plastic rim.
+        ctx.filter = 'none';
+        const ink = ctx.createLinearGradient(70, 14, 230, 102);
+        ink.addColorStop(0, 'hsl(' + hue + ',31%,32%)');
+        ink.addColorStop(.48, 'hsl(' + hue + ',34%,23%)');
+        ink.addColorStop(1, 'hsl(' + hue + ',44%,15%)');
+        ctx.beginPath();
+        ctx.moveTo(65, 14);
+        ctx.lineTo(220, 14);
+        ctx.lineTo(241, 100);
+        ctx.lineTo(39, 100);
+        ctx.closePath();
+        ctx.fillStyle = ink;
+        ctx.fill();
+        DISC.drawTypeSilhouette(ctx, id, 121, 57, 82, 62);
+      }
       ctx.globalAlpha = 1;
     }
     ctx.filter = 'none';
@@ -384,10 +402,11 @@
     ctx.restore();
 
     if (motion) return;
-    const typeBadge = DISC.typeBadgeInfo(id);
     if (typeBadge) {
-      const size = Math.max(18, Math.min(24, width * .25));
-      DISC.drawTypeBadge(ctx, width - size * .62, size * .64, size, typeBadge);
+      if (!typeBadge.solid) {
+        const size = Math.max(18, Math.min(24, width * .25));
+        DISC.drawTypeBadge(ctx, width - size * .62, size * .64, size, typeBadge);
+      }
       cv.title = typeBadge.name + ' 类型包';
       cv.setAttribute('aria-label', cv.title);
     } else {

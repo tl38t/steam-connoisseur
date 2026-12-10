@@ -77,7 +77,30 @@
     t38: ['M3 8h18v9H3z', 'M3 10L1 8', 'M21 10l2-2', 'M7 12a2.5 2.5 0 1 0 .01 0', 'M17 12a2.5 2.5 0 1 0 .01 0', 'M9.5 15h5'],
     t39: ['M12 6v14', 'M12 7c-3-2-6-2-9-1v12c3-1 6-1 9 2', 'M12 7c3-2 6-2 9-1v12c-3-1-6-1-9 2', 'M5 10h4', 'M15 10h4', 'M15 4l2-2 2 2-2 2z'],
   };
+  // 实心图案使用 24×24 坐标，孔和留白用 evenodd 填充。
+  const TYPE_SILHOUETTES = {
+    t1: 'M5 3h14l4 6c0 2-1 3.5-3 3.5-1.2 0-2.3-.6-3-1.5-.8 1-1.7 1.5-3 1.5-1 0-1.7-.4-2-1-.6.6-1.3 1-2.5 1-1.2 0-2.1-.6-2.7-1.5-.7.9-1.7 1.5-2.9 1.5C2 12.5 1 11 1 9z M3 14q2 .6 4-.5 2 1.3 5 0 2 1.3 5 0 2 1.2 4 .4V22h-7.5v-6h-4v6H3z',
+    t2: 'M1 22V12l6-3v13z M9 22V6l4.5-4L18 6v16z M20 22V10l3 2v10z',
+    t5: 'M3 3h4v4h3V3h4v4h3V3h4v8l-2.5 2 1.2 6.2L22 21v2h-8v-5.5a2 2 0 0 0-4 0V23H2v-2l2.3-1.8L5.5 13 3 11z',
+    t7: 'M4 22v-2h16v2z M6 18h13c2-5 .5-10-2.4-13.4L12 1v3L5 9q-3 3-.5 4.3l4-.9 2-2c-.2 3.1-2.8 3.7-4.5 7.6z',
+    t13: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z M12 5.6a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 1 1 0-12.8z M10.8 0h2.4v4.5h-2.4z M10.8 19.5h2.4V24h-2.4z M0 10.8h4.5v2.4H0z M19.5 10.8H24v2.4h-4.5z',
+    t15: 'M7.5 3a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2z M0.8 21v-2.2c.6-4 4-5.5 6.7-5.5s6.2 1.5 6.8 5.5V21z M16 4h7v7h-2.6V6.7H16z M16 19v-2.7h4.4V12H23v7z',
+    t23: 'M4 4H9a3 3 0 1 1 6 0h5v5a3 3 0 0 0 0 6v5h-5a3 3 0 0 1-6 0H4v-5a3 3 0 0 0 0-6z',
+    t32: 'M3.2 2H5.6L3 23H.6z M7 4c5-3 10 3 16 0l-2 12c-5 3-10-3-16 0z M11 4.5l-1 5c2 .1 3.4.7 5.3 1.3l-.8 4.4c1.7.4 3.5.7 5.1 0l.9-4.7c-1.6.7-3.1.6-5.2.3l.8-4.7c-1.5-.4-3.2-1-5.1-1.6z',
+  };
+  const TYPE_SILHOUETTE_CACHE = Object.create(null);
   const TYPE_ICON_CACHE = Object.create(null);
+
+  function drawTypeSilhouette(ctx, id, x, y, width, height) {
+    if (!TYPE_SILHOUETTES[id] || typeof Path2D === 'undefined') return;
+    const path = TYPE_SILHOUETTE_CACHE[id] ||= new Path2D(TYPE_SILHOUETTES[id]);
+    ctx.save();
+    ctx.translate(x - width / 2, y - height / 2);
+    ctx.scale(width / 24, height / 24);
+    ctx.fillStyle = '#fff0d4';
+    ctx.fill(path, 'evenodd');
+    ctx.restore();
+  }
 
   function drawTypeIcon(ctx, x, y, size, typeId) {
     const data = TYPE_ICON_DATA[typeId];
@@ -120,6 +143,7 @@
     return {
       id: m.id,
       name: m.name,
+      solid: Boolean(TYPE_SILHOUETTES[id]) && typeof Path2D !== 'undefined',
       hue: TYPE_HUE[m.group] === undefined ? 205 : TYPE_HUE[m.group],
     };
   }
@@ -147,26 +171,30 @@
     ctx.shadowOffsetY = size * 0.05;
     ctx.beginPath();
     for (let k = 0; k < 8; k++) {
-      const a = -Math.PI / 2 + k * Math.PI / 4;
+      const a = (info.solid ? Math.PI / 8 : -Math.PI / 2) + k * Math.PI / 4;
       const px = x + Math.cos(a) * r;
       const py = y + Math.sin(a) * r;
       if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.closePath();
-    ctx.fillStyle = 'hsl(' + info.hue + ',58%,22%)';
+    ctx.fillStyle = 'hsl(' + info.hue + (info.solid ? ',36%,23%)' : ',58%,22%)');
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     ctx.lineWidth = Math.max(0.8, size * 0.065);
-    ctx.strokeStyle = 'hsl(' + info.hue + ',82%,76%)';
+    ctx.strokeStyle = info.solid ? '#e8d9bd' : 'hsl(' + info.hue + ',82%,76%)';
     ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y, size * 0.34, 0, Math.PI * 2);
-    ctx.lineWidth = Math.max(0.55, size * 0.035);
-    ctx.strokeStyle = 'hsla(' + info.hue + ',90%,82%,.42)';
-    ctx.stroke();
-    drawTypeIcon(ctx, x, y, size, info.id);
+    if (info.solid) {
+      drawTypeSilhouette(ctx, info.id, x, y, size * .62, size * .62);
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y, size * 0.34, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(0.55, size * 0.035);
+      ctx.strokeStyle = 'hsla(' + info.hue + ',90%,82%,.42)';
+      ctx.stroke();
+      drawTypeIcon(ctx, x, y, size, info.id);
+    }
     ctx.restore();
   }
 
@@ -427,7 +455,7 @@
   window.SC = window.SC || {};
   window.SC.disc = {
     MEDIA, drawDiscAt, drawBackdrop, paintArt, paintSoloDisc, nameOf,
-    typeBadgeInfo, primaryTypeBadge, drawTypeBadge,
+    typeBadgeInfo, primaryTypeBadge, drawTypeBadge, drawTypeSilhouette,
     setSkin, onSkinChange, skinReady: () => SKIN.ready,
   };
 })();
