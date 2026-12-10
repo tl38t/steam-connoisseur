@@ -1808,7 +1808,7 @@
     head.appendChild(title);
     head.appendChild(count);
     const tip = document.createElement('small');
-    tip.textContent = '把成就里提到的游戏都收集齐，即可领取鉴赏点。';
+    tip.textContent = '按各成就的收集比例达成阶段，即可分别领取鉴赏点。';
     summary.appendChild(head);
     summary.appendChild(tip);
     box.appendChild(summary);
@@ -1823,7 +1823,7 @@
     const head2 = document.createElement('div');
     head2.className = 'ms-detail-head';
     const name = document.createElement('b');
-    name.textContent = selected.title;
+    name.textContent = selected.title + (selected.stagePercent != null ? ' · ' + selected.stagePercent + '%' : '');
     const status = document.createElement('span');
     status.className = 'ms-status';
     status.textContent = selected.namesReady === false ? '名称库加载中' : !selected.available ? '游戏不在卡池' :
@@ -1834,7 +1834,10 @@
 
     const description = document.createElement('div');
     description.className = 'ms-detail-progress';
-    description.textContent = selected.description + ' · 已收集 ' + selected.currentCount + ' / ' + selected.totalCount;
+    description.textContent = selected.description + ' · 已收集 ' + selected.currentCount + ' / ' + selected.totalCount +
+      (selected.stagePercent != null
+        ? ' · 本档目标 ' + selected.targetCount + ' 款（' + selected.stagePercent + '%）'
+        : '');
     detail.appendChild(description);
 
     const games = document.createElement('div');
