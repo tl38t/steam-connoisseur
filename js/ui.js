@@ -243,11 +243,12 @@
      * 玩家会以为「攒够币就能买」，实际是先要收够卡数，语义是两码事。
      * 名人包（legend）是里程碑免费发的，本来就不在商店列表。
      * 「币不够」不在此列：买不起的包照常显示，只让 CTA 变暗。 */
-    const list = PK.packsFor(owned).filter((p) => p.unlocked && p.id !== 'legend');
-    /* 存档里可能停在一个此刻不可见的包（老版本选过、口径变了），回落到标准包 */
+    const inventory = ECO.packInventory();
+    const list = PK.packsFor(owned).filter((p) => p.id !== 'legend' && (p.unlocked || (inventory[p.id] || 0) > 0));
+    if ((inventory.legend || 0) > 0) list.push(PK.PACKS.legend);
+    /* 存档里可能停在一个此刻不可见且没有库存的包，回落到标准包。 */
     if (!list.some((p) => p.id === st.packId)) st.packId = 'standard';
-    const bought = ECO.state().bought || {};
-    const key = st.packId + '|' + list.map((p) => p.id + ':' + packPrice(p) + ':' + (bought[p.id] || 0)).join(',');
+    const key = st.packId + '|' + list.map((p) => p.id + ':' + packPrice(p) + ':' + (inventory[p.id] || 0)).join(',');
     if (key === packsKey) { updatePager(); return; }
     packsKey = key;
     box.innerHTML = '';
@@ -255,7 +256,7 @@
       const el = document.createElement('div');
       el.className = 'hcard' + (p.id === st.packId ? ' on' : '');
       el.innerHTML =
-        '<div class="art"><canvas></canvas><span class="cnt">已开' + (bought[p.id] || 0) + '包</span></div>' +
+        '<div class="art"><canvas></canvas><span class="cnt">×' + (inventory[p.id] || 0) + '</span></div>' +
         '<div class="meta">' +
         '<div class="nm">' + p.name + '</div>' +
         '<div class="sub">' + priceStr(p) + ' 币 · 内含 ' + p.cards + ' 款游戏</div>' +
@@ -456,14 +457,18 @@
   function renderHero() {
     const p = curPack();
     $('heroName').textContent = p.name;
-    $('heroSub').textContent = priceStr(p) + ' 币 · ' + p.cards + ' 张 · 每张新卡 ' + unitStr(p) + ' 币';
-    $('heroNote').textContent = packNote(p) + ' · ' + cntStr(poolSizeOf(p)) + '款';
+    const stock = ECO.inventoryCount(p.id);
+    $('heroSub').textContent = stock > 0
+      ? '库存 ' + stock + ' 包 · 内含 ' + p.cards + ' 款游戏'
+      : priceStr(p) + ' 币 · ' + p.cards + ' 张 · 每张新卡 ' + unitStr(p) + ' 币';
+    $('heroNote').textContent = packNote(p) + (stock > 0 ? ' · 库存包可免费开启' : ' · ' + cntStr(poolSizeOf(p)) + '款');
     const coins = ECO.state().coins;
     const price = packPrice(p);
-    const afford = coins >= price;
-    /* 币不够时直接显示差额，让玩家知道按钮为何不能开包。 */
+    const afford = stock > 0 || coins >= price;
+    /* 有库存包时优先免费开包，否则按币价购买。 */
     $('cta').className = 'hero-cta' + (afford ? '' : ' spent');
-    $('cta').textContent = afford ? '开启一包' : '还差 ' + Math.ceil(price - coins) + ' 币';
+    $('cta').textContent = stock > 0 ? '开启库存包 · 剩 ' + stock + ' 包'
+      : afford ? '开启一包' : '还差 ' + Math.ceil(price - coins) + ' 币';
     paintPackBag($('heroBag'), p.id, 96, 138);
   }
 
@@ -605,14 +610,15 @@
   function openOnce() {
     if (st.busy) return;
     const p = curPack();
-    if (ECO.state().coins < packPrice(p)) {
+    const stock = ECO.inventoryCount(p.id);
+    if (!stock && ECO.state().coins < packPrice(p)) {
       const need = Math.ceil(packPrice(p) - ECO.state().coins);
       const mins = Math.ceil(need / Math.max(ECO.coinsPerSec(), 1e-9) / 60);
       toast('还差 ' + need + ' 币，约 ' + (mins < 1 ? '不到 1' : mins) + ' 分钟后够');
       return;
     }
-    const r = ECO.openBatch(p, 1);
-    if (r.exhausted) { toast('这个包已经抽干了，换一个包'); return; }
+    const r = stock ? ECO.openStockPack(p) : ECO.openBatch(p, 1);
+    if (!r || r.exhausted) { toast('这个包已经抽干了，换一个包'); return; }
     /* renderPacks 不能漏：类型包是按「已收该类 10 款」动态开放的，
      * 只刷 top/recent/hero 的话，新解锁的包要等下一次 renderAll（读档/离线结算）才出现。 */
     renderTop(); renderRecent(); renderHero(); renderPacks();
@@ -625,7 +631,7 @@
     }
     invalidateCollect();
     const notices = [];
-    if (r.giftPacks) notices.push('鉴赏家升级，免费开启礼盒 ' + r.giftPacks + ' 包');
+    if (r.giftPacks) notices.push('鉴赏家升级，礼盒 ' + r.giftPacks + ' 包待领取');
     if (r.newCount === 0) notices.push('全是重复卡，返还 ' + Math.round(r.refunded) + ' 币');
     if (notices.length) toast(notices.join(' · '), 3200);
   }
@@ -760,7 +766,7 @@
   function showReport(s) {
     const p = PK.PACKS[s.packId];
     const meta = ['离线 ' + (s.capped / 3600).toFixed(1) + ' 小时'];
-    if (s.giftLevels) meta.push('鉴赏家升级 ×' + s.giftLevels + ' · 礼盒 ' + (s.giftPacks || 0) + ' 包');
+    if (s.giftLevels) meta.push('鉴赏家升级 ×' + s.giftLevels + ' · 礼盒 ' + (s.giftPacks || 0) + ' 包待领取');
     if (p) meta.push('自动使用 ' + p.name);
     if (s.packFallback) meta.push('原包已抽干 · 回落标准包');
     if (s.overflow > 0) meta.push('超出封顶 ' + (s.overflow / 3600).toFixed(1) + ' 小时');
@@ -1387,7 +1393,9 @@
    *   · 自动开包解锁了、且这趟真的开了包 → 弹「离线战报」浮层（按稀有度分组列新卡）
    *   · 没解锁 / 币不够一包 → 只给一句 toast，卡留着让玩家自己开
    */
+  let settleJobs = 0;
   function settle(manual) {
+    settleJobs++;
     return ECO.settleOfflineAuto(Date.now(), { packId: ECO.state().autoPack, budgetMs: 8 }).then((s) => {
       renderAll(true);
       if (s.packs > 0) {
@@ -1400,7 +1408,7 @@
       }
       if (s.newCount > 0) invalidateCollect();
       return s;
-    });
+    }).finally(() => { settleJobs = Math.max(0, settleJobs - 1); });
   }
 
   /* ---------- tab 切换 ---------- */
@@ -1441,6 +1449,7 @@
     $('cuExp').textContent = fmt(lv.xp) + ' / ' + fmt(lv.next) + ' XP · 还需 ' + fmt(lv.need);
     $('cuBar').style.width = (lv.inLv * 100).toFixed(1) + '%';
     $('cuMul').textContent = '+' + ((lv.mul - 1) * 100).toFixed(0) + '% 币获取 · 已收 ' + coinsStr(ECO.ownedCount()) + ' 款';
+    updateGiftButton();
   }
 
   function cell(b) {
@@ -1536,6 +1545,93 @@
     box.appendChild(sec);
   }
 
+  let lastGiftPromptKey = '';
+
+  function giftEntries() {
+    const pending = ECO.pendingGiftCounts();
+    return Object.keys(pending).filter((id) => pending[id] > 0)
+      .map((id) => ({ id, pack: PK.PACKS[id], count: Math.floor(pending[id]) }))
+      .filter((x) => x.pack && x.count > 0)
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  function giftKey(entries) {
+    return entries.map((x) => x.id + ':' + x.count).join('|');
+  }
+
+  function updateGiftButton() {
+    const btn = $('cuGiftBtn');
+    if (!btn) return;
+    const total = giftEntries().reduce((sum, x) => sum + x.count, 0);
+    btn.style.display = total ? '' : 'none';
+    btn.textContent = total ? '领取礼盒 ×' + total : '领取礼盒';
+  }
+
+  function renderGiftClaim(entries) {
+    const total = entries.reduce((sum, x) => sum + x.count, 0);
+    $('gcDesc').textContent = '鉴赏家升级奖励已送达，领取后会存入库存。';
+    $('gcTotal').textContent = '×' + total;
+    $('gcClaim').textContent = '领取到库存 · ' + total + ' 包';
+    const box = $('gcList');
+    box.innerHTML = '';
+    for (const item of entries) {
+      const row = document.createElement('div');
+      row.className = 'gc-row';
+      const icon = document.createElement('div');
+      icon.className = 'gc-icon';
+      icon.textContent = '包';
+      const info = document.createElement('div');
+      info.className = 'gc-info';
+      const name = document.createElement('b');
+      name.textContent = item.pack.name + ' ×' + item.count;
+      const sub = document.createElement('small');
+      sub.textContent = '每包内含 ' + item.pack.cards + ' 款游戏';
+      info.appendChild(name);
+      info.appendChild(sub);
+      row.appendChild(icon);
+      row.appendChild(info);
+      box.appendChild(row);
+    }
+  }
+
+  function showGiftClaim() {
+    const entries = giftEntries();
+    if (!entries.length) return false;
+    renderGiftClaim(entries);
+    $('giftClaim').classList.add('show');
+    return true;
+  }
+
+  function closeGiftClaim() {
+    $('giftClaim').classList.remove('show');
+    lastGiftPromptKey = giftKey(giftEntries());
+  }
+
+  function maybeShowGiftClaim() {
+    const entries = giftEntries();
+    if (!entries.length) { lastGiftPromptKey = ''; return; }
+    const key = giftKey(entries);
+    if (key === lastGiftPromptKey || $('giftClaim').classList.contains('show')) return;
+    if ($('reveal').classList.contains('show') || $('report').classList.contains('show') ||
+        $('detail').classList.contains('show') || $('curator').classList.contains('show') || settleJobs > 0 ||
+        (window.SC.unbind && window.SC.unbind.busy && window.SC.unbind.busy())) return;
+    lastGiftPromptKey = key;
+    showGiftClaim();
+  }
+
+  function claimGiftInventory() {
+    const claimed = ECO.claimLevelGifts();
+    const total = Object.keys(claimed).reduce((sum, id) => sum + (claimed[id] || 0), 0);
+    $('giftClaim').classList.remove('show');
+    lastGiftPromptKey = '';
+    if (!total) return;
+    SAVE.markDirty();
+    renderAll(true);
+    updateGiftButton();
+    if ($('curator').classList.contains('show')) renderCurator();
+    toast('已领取 ' + total + ' 个库存包，开包时会优先免费使用', 3000);
+  }
+
   function renderCurator() {
     curatorHead();
     if (curatorTab === 'talent') renderTalents(); else renderAbout();
@@ -1544,6 +1640,12 @@
     $('curator').classList.add('show');
     renderCurator();
   }
+  $('cuGiftBtn').addEventListener('click', showGiftClaim);
+  $('gcLater').addEventListener('click', closeGiftClaim);
+  $('gcClaim').addEventListener('click', claimGiftInventory);
+  $('giftClaim').addEventListener('click', (e) => {
+    if (e.target.id === 'giftClaim' || e.target.classList.contains('gc-shade')) closeGiftClaim();
+  });
   $('cuClose').addEventListener('click', () => $('curator').classList.remove('show'));
   $('curator').querySelector('.ctabs').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -1917,6 +2019,7 @@
     }
     renderTop();
     renderHero();
+    maybeShowGiftClaim();
   }
 
   /* ---------- 启动 ---------- */
