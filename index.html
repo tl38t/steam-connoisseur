@@ -309,7 +309,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 .dpk .cancel{width:100%;margin-top:5px;background:#1a2532;border:1px solid #263345;color:#8fa3b6;border-radius:3px;padding:11px;font:600 12.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
 
 /* 鉴赏家档案 + 天赋树浮层：z-index 74（高于离线战报 72、低于卡片详情 75） */
-#curator{position:absolute;inset:0;z-index:74;background:#04070b;display:none;flex-direction:column;gap:0;padding:0 0 calc(8px + env(safe-area-inset-bottom))}
+#curator{position:absolute;inset:0 0 54px;z-index:74;background:#04070b;display:none;flex-direction:column;gap:0;padding:0 0 8px}
 #curator.show{display:flex}
 #curator .ch{flex:0 0 auto;text-align:center;padding:14px 12px 10px;background:linear-gradient(180deg,#13202e,#0a1119);border-bottom:1px solid rgba(255,255,255,.07)}
 #curator .ch .cbadge{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;border:2px solid #4b8fc4;font:800 17px/1 "Segoe UI",sans-serif;color:#dbe6ef;margin-bottom:7px}
