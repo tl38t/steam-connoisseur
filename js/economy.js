@@ -620,37 +620,73 @@
     return n;
   }
 
-  function collectionMilestones() {
-    const total = POOL ? POOL.count() : 0;
-    const currentPercent = total ? ownedCount / total * 100 : 0;
+  function collectionMilestones(scope) {
+    const key = String(scope || 'all');
+    let currentCount = 0, totalCount = 0, rarity = null, rarityName = null;
+    if (key === 'all') {
+      currentCount = ownedCount;
+      totalCount = POOL ? POOL.count() : 0;
+    } else {
+      const match = /^rarity:(\d+)$/.exec(key);
+      if (!match) return [];
+      const tier = Number(match[1]);
+      const counts = POOL && POOL.rarityCount ? POOL.rarityCount() : null;
+      if (tier < 0 || tier >= POOL.RARITY.length || !counts) return [];
+      rarity = tier;
+      rarityName = POOL.RARITY[tier];
+      currentCount = rarityCnt[tier] || 0;
+      totalCount = counts[tier] || 0;
+    }
+
     const claimed = state.milestoneClaimed || [];
-    return COLLECTION_MILESTONES.map((m) => ({
-      id: m.id,
-      percent: m.percent,
-      rewards: Object.assign({}, m.rewards),
-      currentPercent,
-      unlocked: currentPercent + 1e-10 >= m.percent,
-      claimed: claimed.indexOf(m.id) >= 0,
-    }));
+    return COLLECTION_MILESTONES.map((base) => {
+      const id = key === 'all' ? base.id : 'rarity:' + rarity + ':' + base.percent;
+      const rewards = {};
+      for (const packId in base.rewards) {
+        rewards[packId] = key === 'all' ? base.rewards[packId] : Math.ceil(base.rewards[packId] / 2);
+      }
+      const thresholdCount = Math.ceil(totalCount * base.percent / 100);
+      return {
+        id,
+        scope: key,
+        rarity,
+        rarityName,
+        percent: base.percent,
+        rewards,
+        currentCount,
+        totalCount,
+        thresholdCount,
+        currentPercent: totalCount ? currentCount / totalCount * 100 : 0,
+        unlocked: totalCount > 0 && currentCount >= thresholdCount,
+        claimed: claimed.indexOf(id) >= 0,
+      };
+    });
   }
 
   function claimCollectionMilestone(id) {
-    const m = COLLECTION_MILESTONES.find((x) => x.id === String(id));
+    const key = String(id);
+    let list = collectionMilestones('all');
+    let m = list.find((x) => x.id === key);
+    if (!m) {
+      const match = /^rarity:(\d+):(\d+)$/.exec(key);
+      if (match) {
+        list = collectionMilestones('rarity:' + Number(match[1]));
+        m = list.find((x) => x.id === key && x.percent === Number(match[2]));
+      }
+    }
     if (!m) return { ok: false, reason: 'missing' };
     if ((state.milestoneClaimed || []).indexOf(m.id) >= 0) return { ok: false, reason: 'claimed' };
-    const total = POOL.count();
-    if (!total || ownedCount / total * 100 + 1e-10 < m.percent) return { ok: false, reason: 'locked' };
-    for (const id in m.rewards) {
-      const n = m.rewards[id];
-      if (!PK.PACKS[id] || n <= 0) continue;
-      state.packInventory[id] = inventoryCount(id) + n;
+    if (!m.unlocked) return { ok: false, reason: 'locked' };
+    for (const packId in m.rewards) {
+      const n = m.rewards[packId];
+      if (!PK.PACKS[packId] || n <= 0) continue;
+      state.packInventory[packId] = inventoryCount(packId) + n;
     }
     state.milestoneClaimed = state.milestoneClaimed || [];
     state.milestoneClaimed.push(m.id);
     touch();
     return { ok: true, rewards: Object.assign({}, m.rewards) };
   }
-
   /* ---------- 展示位手动补漏 ---------- */
   function optimizeSlots() {
     const n = Math.max(slotsFor(ownedCount), placed.length);
