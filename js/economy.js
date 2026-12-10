@@ -622,28 +622,52 @@
 
   function collectionMilestones(scope) {
     const key = String(scope || 'all');
-    let currentCount = 0, totalCount = 0, rarity = null, rarityName = null;
+    let currentCount = 0, totalCount = 0;
+    let rarity = null, rarityName = null, typeIndex = null, typeName = null, typePackId = null;
     if (key === 'all') {
       currentCount = ownedCount;
       totalCount = POOL ? POOL.count() : 0;
     } else {
-      const match = /^rarity:(\d+)$/.exec(key);
-      if (!match) return [];
-      const tier = Number(match[1]);
-      const counts = POOL && POOL.rarityCount ? POOL.rarityCount() : null;
-      if (tier < 0 || tier >= POOL.RARITY.length || !counts) return [];
-      rarity = tier;
-      rarityName = POOL.RARITY[tier];
-      currentCount = rarityCnt[tier] || 0;
-      totalCount = counts[tier] || 0;
+      const rarityMatch = /^rarity:(\d+)$/.exec(key);
+      const typeMatch = /^type:(\d+)$/.exec(key);
+      if (rarityMatch) {
+        const tier = Number(rarityMatch[1]);
+        const counts = POOL && POOL.rarityCount ? POOL.rarityCount() : null;
+        if (tier < 0 || tier >= POOL.RARITY.length || !counts) return [];
+        rarity = tier;
+        rarityName = POOL.RARITY[tier];
+        currentCount = rarityCnt[tier] || 0;
+        totalCount = counts[tier] || 0;
+      } else if (typeMatch) {
+        const index = Number(typeMatch[1]);
+        const meta = window.__TYPE_PACKS__ && window.__TYPE_PACKS__.meta;
+        const stats = PK && PK.ownedStats ? PK.ownedStats() : null;
+        if (!meta || index < 0 || index >= meta.length || !stats) return [];
+        typeIndex = index;
+        typeName = meta[index].name;
+        typePackId = meta[index].id;
+        currentCount = stats.tag[index] || 0;
+        totalCount = meta[index].tot || 0;
+      } else return [];
     }
 
     const claimed = state.milestoneClaimed || [];
-    return COLLECTION_MILESTONES.map((base) => {
-      const id = key === 'all' ? base.id : 'rarity:' + rarity + ':' + base.percent;
-      const rewards = {};
-      for (const packId in base.rewards) {
-        rewards[packId] = key === 'all' ? base.rewards[packId] : Math.ceil(base.rewards[packId] / 2);
+    return COLLECTION_MILESTONES.map((base, index) => {
+      let id, rewards = {};
+      if (key === 'all') {
+        id = base.id;
+        rewards = Object.assign({}, base.rewards);
+      } else if (rarity !== null) {
+        id = 'rarity:' + rarity + ':' + base.percent;
+        for (const packId in base.rewards) rewards[packId] = Math.ceil(base.rewards[packId] / 2);
+      } else {
+        id = 'type:' + typeIndex + ':' + base.percent;
+        if (base.percent === 100) {
+          rewards.newcard = 5;
+          rewards.super = 5;
+        } else {
+          rewards[typePackId] = [5, 10, 10, 10, 15, 15][index];
+        }
       }
       const thresholdCount = Math.ceil(totalCount * base.percent / 100);
       return {
@@ -651,6 +675,8 @@
         scope: key,
         rarity,
         rarityName,
+        typeIndex,
+        typeName,
         percent: base.percent,
         rewards,
         currentCount,
@@ -665,13 +691,16 @@
 
   function claimCollectionMilestone(id) {
     const key = String(id);
-    let list = collectionMilestones('all');
-    let m = list.find((x) => x.id === key);
+    let m = collectionMilestones('all').find((x) => x.id === key);
     if (!m) {
-      const match = /^rarity:(\d+):(\d+)$/.exec(key);
-      if (match) {
-        list = collectionMilestones('rarity:' + Number(match[1]));
-        m = list.find((x) => x.id === key && x.percent === Number(match[2]));
+      const rarityMatch = /^rarity:(\d+):(\d+)$/.exec(key);
+      const typeMatch = /^type:(\d+):(\d+)$/.exec(key);
+      if (rarityMatch) {
+        const tier = Number(rarityMatch[1]);
+        m = collectionMilestones('rarity:' + tier).find((x) => x.id === key && x.percent === Number(rarityMatch[2]));
+      } else if (typeMatch) {
+        const index = Number(typeMatch[1]);
+        m = collectionMilestones('type:' + index).find((x) => x.id === key && x.percent === Number(typeMatch[2]));
       }
     }
     if (!m) return { ok: false, reason: 'missing' };
