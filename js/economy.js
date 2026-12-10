@@ -61,7 +61,7 @@
   /* 鉴赏家等级：XP 驱动（docs/鉴赏家等级-v1.md）。
    * XP = Σ 每张抽到的卡按档位权重（新卡与重复同权），由 T 模块纯函数算等级。
    * xp 必须进存档 —— 重复卡的抽取次数无法从 owned 位图反推（位图只记新卡）。
-   * giftLv 记录已发到哪一级的礼盒，防止读档/离线重复发。 */
+   * giftLv 记录已处理到哪一级的礼盒，待领取数量与库存都单独进存档。 */
   let xp = 0, giftLv = 1;
   function T() { return window.SC.talents; }
   function xpWeightOf(r) { return T().XP_W[r] || 0; }
@@ -129,7 +129,10 @@
       placed: [],
       recent: [],
       stats: { packs: 0, cards: 0, dup: 0, best: 0, openedAt: Date.now() },
-      bought: {},
+      bought: {},                 // 历史开包数，只作统计
+      packInventory: {},           // 未开启的库存包
+      pendingGifts: {},            // 等待领取的等级礼盒
+      giftSystemVersion: 1,
       seenPacks: ['standard'],
       autoPack: 'standard',    // 离线自动开这个包；null = 不自动
       legendLeft: 0,
@@ -486,17 +489,15 @@
     if (bestRarity > (state.stats.best || 0)) state.stats.best = bestRarity;
     if (res.packs) state.bought[pack.id] = (state.bought[pack.id] || 0) + res.packs;
     if (res.packs) touch();
-    /* 升级礼盒免费开启：连跳多级合并发放，且不再触发下一层礼盒（用 noGift 防递归）。
-     * 礼盒开出的卡同样给 XP，但等级在本次调用内不再回灌 —— 避免自激。 */
-    if (!o.noGift && giftLv < T().levelFromXp(xp)) grantLevelGifts(res, o);
-    /* 礼盒开包也花币，必须在它之后刷新 res.coins —— 否则 result 里的币数是礼盒前的旧值。 */
+    /* XP 达到新等级时，把对应礼盒排入待领取列表。 */
+    if (giftLv < T().levelFromXp(xp)) grantLevelGifts(res);
+    /* 升级礼盒先排入待领取列表；不自动开包，也不扣币。 */
     res.coins = state.coins;
     return res;
   }
 
-  /* 把 [giftLv+1, 当前等级] 的礼盒合并成一次 openBatch(n) 调用。
-   * 按包型分组累计，一次汇报；giftLv 推进到当前等级，读档不会重发。 */
-  function grantLevelGifts(parent, o) {
+  /* 把 [giftLv+1, 当前等级] 的礼盒累加到待领取列表，giftLv 推进后读档不会重发。 */
+  function grantLevelGifts(parent) {
     const T0 = T();
     const nowLv = T0.levelFromXp(xp);
     if (nowLv <= giftLv) return;
@@ -508,27 +509,57 @@
     }
     const prevLv = giftLv;
     giftLv = nowLv;
+    state.giftLv = giftLv;
     parent.giftLevels = (parent.giftLevels || 0) + (nowLv - prevLv);
-    let any = false;
+    let total = 0;
     for (const id in groups) {
-      const p = PK.PACKS[id];
-      if (!p) continue;
-      const r = openBatch(p, groups[id], { noGift: true, free: true });
-      if (!r.packs) continue;
-      any = true;
-      parent.giftPacks = (parent.giftPacks || 0) + r.packs;
-      parent.giftCards = (parent.giftCards || 0) + r.cards;
-      parent.giftNew = (parent.giftNew || 0) + r.newCount;
-      for (let x = 0; x < 6; x++) parent.byRarityNew[x] += r.byRarityNew[x];
-      for (let x = 0; x < 6; x++) {
-        const dst = parent.newByR[x], src = r.newByR[x];
-        for (let y = 0; y < src.length && dst.length < NEWLOG_MAX; y++) dst.push(src[y]);
-      }
-      if (parent.sample.length < PREVIEW_MAX) {
-        for (const s of r.sample) { if (parent.sample.length >= PREVIEW_MAX) break; parent.sample.push(s); }
-      }
+      if (!PK.PACKS[id]) continue;
+      const n = groups[id];
+      state.pendingGifts[id] = (state.pendingGifts[id] || 0) + n;
+      total += n;
     }
+    if (total) {
+      parent.giftPacks = (parent.giftPacks || 0) + total;
+      touch();
+    }
+  }
+
+  function inventoryCount(id) {
+    return Math.max(0, Math.floor((state.packInventory && state.packInventory[id]) || 0));
+  }
+
+  function packInventory() {
+    return Object.assign({}, state.packInventory || {});
+  }
+
+  function pendingGiftCounts() {
+    return Object.assign({}, state.pendingGifts || {});
+  }
+
+  function claimLevelGifts() {
+    const claimed = pendingGiftCounts();
+    let any = false;
+    for (const id in claimed) {
+      const n = Math.max(0, Math.floor(claimed[id] || 0));
+      if (!n || !PK.PACKS[id]) continue;
+      state.packInventory[id] = inventoryCount(id) + n;
+      any = true;
+    }
+    state.pendingGifts = {};
     if (any) touch();
+    return claimed;
+  }
+
+  function openStockPack(pack) {
+    if (!pack || inventoryCount(pack.id) <= 0) return null;
+    const r = openBatch(pack, 1, { free: true });
+    if (r.packs > 0) {
+      const left = inventoryCount(pack.id) - 1;
+      if (left > 0) state.packInventory[pack.id] = left;
+      else delete state.packInventory[pack.id];
+      touch();
+    }
+    return r;
   }
 
   /* 一次买到币不够为止（有上限防死循环） */
@@ -778,6 +809,9 @@
       recent: recent.slice(),
       stats: Object.assign({}, state.stats),
       bought: Object.assign({}, state.bought),
+      packInventory: Object.assign({}, state.packInventory),
+      pendingGifts: Object.assign({}, state.pendingGifts),
+      giftSystemVersion: 1,
       seenPacks: state.seenPacks.slice(),
       autoPack: state.autoPack,
       legendLeft: state.legendLeft,
@@ -810,6 +844,10 @@
     state.appidHash = snap.appidHash;
     state.stats = Object.assign({ packs: 0, cards: 0, dup: 0, best: 0, openedAt: Date.now() }, snap.stats || {});
     state.bought = snap.bought || {};
+    /* bought 是历史开包统计，旧档没有库存字段，不能把它误认成未开启的库存包。 */
+    state.packInventory = Object.assign({}, snap.packInventory || {});
+    state.pendingGifts = Object.assign({}, snap.pendingGifts || {});
+    state.giftSystemVersion = 1;
     state.seenPacks = snap.seenPacks || ['standard'];
     state.autoPack = snap.autoPack !== undefined ? snap.autoPack : 'standard';
     state.legendLeft = snap.legendLeft || 0;
@@ -938,7 +976,8 @@
     coinsPerSec, coinsPerDay, secondsPerPack, slotCards, slotSum: () => slotSum,
     prodMul, autoCdSec, autoPacksPerHour,
     placeCard, removeSlot, slotPriceAt,
-    openBatch, openUntilBroke, optimizeSlots, growSlotsIfNeeded,
+    openBatch, openStockPack, openUntilBroke, optimizeSlots, growSlotsIfNeeded,
+    inventoryCount, packInventory, pendingGiftCounts, claimLevelGifts,
     settleOffline, settleOfflineAuto, creditOnline,
     talentInfo, buyTalent, onTalentChange,
     snapshot, restore, hasOwned, ownedBm: () => owned, ownedCount: () => ownedCount,
