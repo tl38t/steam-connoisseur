@@ -1411,6 +1411,7 @@
   let milestoneType = 0;
   let milestoneSection = 'collection';
   let specialSelectedId = null;
+  let specialExpandedTracks = Object.create(null);
   let miscTrack = 'packs';
   let miscSelectedId = null;
 
@@ -1734,6 +1735,7 @@
         (selected && m.id === selected.id ? ' selected' : '');
       node.dataset.milestoneSelect = m.id;
       node.dataset.milestoneKind = kind;
+      if (kind === 'special') node.dataset.milestoneTrack = m.trackId || m.id;
       const rewardLabel = m.talentPoints
         ? '鉴赏点 ×' + m.talentPoints
         : Object.keys(m.rewards || {}).map((id) => {
@@ -1773,7 +1775,7 @@
     head.appendChild(title);
     head.appendChild(count);
     const tip = document.createElement('small');
-    tip.textContent = '每项成就单独计算收集进度，达成对应阶段后可领取鉴赏点。';
+    tip.textContent = '展开成就可查看收集清单；已收集的游戏会标记 ✓。';
     summary.appendChild(head);
     summary.appendChild(tip);
     box.appendChild(summary);
@@ -1798,73 +1800,92 @@
       const first = track[0];
       const section = document.createElement('section');
       section.className = 'ms-special-track';
+      const expanded = !!specialExpandedTracks[trackId];
+
       const trackHead = document.createElement('div');
       trackHead.className = 'ms-special-track-head';
       const trackTitle = document.createElement('b');
       trackTitle.textContent = first.title;
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'ms-special-toggle';
+      toggle.dataset.specialTrackToggle = trackId;
+      toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      toggle.textContent = expanded ? '收起 ▴' : '清单 ▾';
       const trackCount = document.createElement('span');
       trackCount.textContent = first.currentCount + ' / ' + first.totalCount + ' 款';
       trackHead.appendChild(trackTitle);
+      trackHead.appendChild(toggle);
       trackHead.appendChild(trackCount);
       section.appendChild(trackHead);
 
       for (let i = 0; i < track.length; i++) track[i].thresholdCount = i + 1;
-      const selectedId = track.some((m) => m.id === selected.id) ? selected.id : null;
       const unlockedStages = track.filter((m) => m.unlocked).length;
-      appendMilestoneLine(section, track, unlockedStages, selectedId, 'special', first.title, false);
+      appendMilestoneLine(section, track, unlockedStages,
+        track.some((m) => m.id === selected.id) ? selected.id : null, 'special', first.title, false);
+
+      if (expanded) {
+        const selectedInTrack = track.find((m) => m.id === specialSelectedId) ||
+          track.find((m) => m.unlocked && !m.claimed) ||
+          track.find((m) => !m.claimed) || track[track.length - 1];
+        const detail = document.createElement('section');
+        detail.className = 'ms-detail' + (selectedInTrack.claimed ? ' claimed' : selectedInTrack.unlocked ? ' ready' : '');
+        const detailHead = document.createElement('div');
+        detailHead.className = 'ms-detail-head';
+        const detailName = document.createElement('b');
+        detailName.textContent = selectedInTrack.title +
+          (selectedInTrack.stagePercent != null ? ' · ' + selectedInTrack.stagePercent + '%' : '');
+        const status = document.createElement('span');
+        status.className = 'ms-status';
+        status.textContent = selectedInTrack.namesReady === false ? '名称库加载中' :
+          !selectedInTrack.available ? '游戏不在卡池' :
+          selectedInTrack.claimed ? '已领取' : selectedInTrack.unlocked ? '可领取' : '未完成';
+        detailHead.appendChild(detailName);
+        detailHead.appendChild(status);
+        detail.appendChild(detailHead);
+
+        const progress = document.createElement('div');
+        progress.className = 'ms-detail-progress';
+        progress.textContent = selectedInTrack.description + ' · 已收集 ' +
+          selectedInTrack.currentCount + ' / ' + selectedInTrack.totalCount +
+          (selectedInTrack.stagePercent != null
+            ? ' · 本档目标 ' + selectedInTrack.targetCount + ' 款（' + selectedInTrack.stagePercent + '%）'
+            : '');
+        detail.appendChild(progress);
+
+        const games = document.createElement('div');
+        games.className = 'ms-special-games';
+        for (const game of selectedInTrack.games) {
+          const row = document.createElement('div');
+          row.className = 'ms-special-game' + (game.owned ? ' owned' : '');
+          const mark = document.createElement('i');
+          mark.textContent = game.owned ? '✓' : game.available ? '○' : '!';
+          const gameName = document.createElement('span');
+          gameName.textContent = game.name;
+          row.appendChild(mark);
+          row.appendChild(gameName);
+          games.appendChild(row);
+        }
+        detail.appendChild(games);
+
+        const reward = document.createElement('div');
+        reward.className = 'ms-reward';
+        reward.textContent = '奖励：鉴赏点 ×' + selectedInTrack.talentPoints;
+        detail.appendChild(reward);
+
+        const claim = document.createElement('button');
+        claim.className = 'ms-claim';
+        claim.dataset.milestone = selectedInTrack.id;
+        claim.dataset.milestoneKind = 'special';
+        claim.disabled = !selectedInTrack.unlocked || selectedInTrack.claimed;
+        claim.textContent = selectedInTrack.claimed ? '已领取' :
+          selectedInTrack.unlocked ? '领取奖励' : '尚未完成';
+        detail.appendChild(claim);
+        section.appendChild(detail);
+      }
       box.appendChild(section);
     }
 
-    const detail = document.createElement('section');
-    detail.className = 'ms-detail' + (selected.claimed ? ' claimed' : selected.unlocked ? ' ready' : '');
-    const head2 = document.createElement('div');
-    head2.className = 'ms-detail-head';
-    const name = document.createElement('b');
-    name.textContent = selected.title + (selected.stagePercent != null ? ' · ' + selected.stagePercent + '%' : '');
-    const status = document.createElement('span');
-    status.className = 'ms-status';
-    status.textContent = selected.namesReady === false ? '名称库加载中' : !selected.available ? '游戏不在卡池' :
-      selected.claimed ? '已领取' : selected.unlocked ? '可领取' : '未完成';
-    head2.appendChild(name);
-    head2.appendChild(status);
-    detail.appendChild(head2);
-
-    const description = document.createElement('div');
-    description.className = 'ms-detail-progress';
-    description.textContent = selected.description + ' · 已收集 ' + selected.currentCount + ' / ' + selected.totalCount +
-      (selected.stagePercent != null
-        ? ' · 本档目标 ' + selected.targetCount + ' 款（' + selected.stagePercent + '%）'
-        : '');
-    detail.appendChild(description);
-
-    const games = document.createElement('div');
-    games.className = 'ms-special-games';
-    for (const game of selected.games) {
-      const row = document.createElement('div');
-      row.className = 'ms-special-game' + (game.owned ? ' owned' : '');
-      const mark = document.createElement('i');
-      mark.textContent = game.owned ? '✓' : game.available ? '○' : '!';
-      const gameName = document.createElement('span');
-      gameName.textContent = game.name;
-      row.appendChild(mark);
-      row.appendChild(gameName);
-      games.appendChild(row);
-    }
-    detail.appendChild(games);
-
-    const reward = document.createElement('div');
-    reward.className = 'ms-reward';
-    reward.textContent = '奖励：鉴赏点 ×' + selected.talentPoints;
-    detail.appendChild(reward);
-
-    const claim = document.createElement('button');
-    claim.className = 'ms-claim';
-    claim.dataset.milestone = selected.id;
-    claim.dataset.milestoneKind = 'special';
-    claim.disabled = !selected.unlocked || selected.claimed;
-    claim.textContent = selected.claimed ? '已领取' : selected.unlocked ? '领取奖励' : '尚未完成';
-    detail.appendChild(claim);
-    box.appendChild(detail);
     $('cuSum').textContent = '已领取 ' + milestones.filter((m) => m.claimed).length + ' / ' + milestones.length + ' 项';
   }
 
@@ -2105,6 +2126,21 @@
     renderCurator();
   });
   $('cuBody').addEventListener('click', (e) => {
+    const trackToggle = e.target.closest('[data-special-track-toggle]');
+    if (trackToggle) {
+      const trackId = trackToggle.dataset.specialTrackToggle;
+      if (specialExpandedTracks[trackId]) {
+        delete specialExpandedTracks[trackId];
+      } else {
+        specialExpandedTracks[trackId] = true;
+        const track = ECO.specialMilestones().filter((m) => m.trackId === trackId);
+        const next = track.find((m) => m.unlocked && !m.claimed) ||
+          track.find((m) => !m.claimed) || track[track.length - 1];
+        if (next) specialSelectedId = next.id;
+      }
+      renderMilestones();
+      return;
+    }
     const section = e.target.closest('[data-ms-section]');
     if (section) {
       milestoneSection = section.dataset.msSection;
@@ -2137,8 +2173,10 @@
     const node = e.target.closest('[data-milestone-select]');
     if (node) {
       const kind = node.dataset.milestoneKind || 'collection';
-      if (kind === 'special') specialSelectedId = node.dataset.milestoneSelect;
-      else if (kind === 'misc') miscSelectedId = node.dataset.milestoneSelect;
+      if (kind === 'special') {
+        specialSelectedId = node.dataset.milestoneSelect;
+        if (node.dataset.milestoneTrack) specialExpandedTracks[node.dataset.milestoneTrack] = true;
+      } else if (kind === 'misc') miscSelectedId = node.dataset.milestoneSelect;
       else milestoneSelectedId = node.dataset.milestoneSelect;
       renderMilestones();
       return;
