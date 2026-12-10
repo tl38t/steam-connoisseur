@@ -50,6 +50,16 @@
       'transition:transform .3s cubic-bezier(.18,.9,.28,1),opacity .3s ease;will-change:transform}',
     '#ub-root .ub-bundle.drawing .ub-pd{opacity:.14}',
     '#ub-root .ub-bundle.drawing .ub-pd.lift{opacity:1}',
+    '#ub-root .ub-nameplate{position:absolute;left:50%;top:526px;width:280px;max-width:calc(100vw - 32px);min-height:48px;max-height:56px;',
+      'padding:7px 12px;z-index:11;display:flex;align-items:center;justify-content:center;text-align:center;',
+      'border:1px solid rgba(211,178,245,.42);border-radius:7px;',
+      'background:linear-gradient(180deg,rgba(29,25,43,.97),rgba(12,12,20,.97));',
+      'box-shadow:0 8px 22px rgba(0,0,0,.48),0 0 20px rgba(143,90,206,.16);',
+      'opacity:0;transform:translate(-50%,7px);transition:opacity .18s,transform .18s;pointer-events:none}',
+    '#ub-root .ub-nameplate.on{opacity:1;transform:translate(-50%,0)}',
+    '#ub-root .ub-nameplate span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;',
+      'color:#fff;font:700 15px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.01em;',
+      'text-shadow:0 1px 2px rgba(0,0,0,.7);overflow-wrap:anywhere}',
 
     '#ub-root .ub-wrap{position:absolute;left:107px;top:272px;width:176px;height:248px;z-index:14;pointer-events:none}',
     '#ub-root .ub-wf{position:absolute;inset:0;overflow:hidden;border-radius:3px;',
@@ -234,6 +244,7 @@
         '<div class="ub-pull"><span class="ub-tail"></span></div>',
       '</div>',
       '<div class="ub-prog"></div>',
+      '<div class="ub-nameplate" aria-live="polite"><span></span></div>',
       '<div class="ub-tap"></div>',
       '<div class="ub-hint">',
         '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true">',
@@ -267,6 +278,7 @@
     shadow: q('.ub-shadow'), prog: q('.ub-prog'), tap: q('.ub-tap'),
     skip: q('.ub-skip'), dim: q('.ub-dim'), sheet: q('.ub-sheet'),
     cnt: q('.ub-cnt'), pgf: q('.ub-pg i'), rows: q('.ub-rows'),
+    nameplate: q('.ub-nameplate'), nameText: q('.ub-nameplate span'),
     subName: q('.ub-subline b'), subDesc: q('.ub-subline span'),
     subRefund: q('.ub-subline s'),
     ledger: q('.ub-ledger'), ltPrice: q('.ub-lt-price'),
@@ -376,6 +388,7 @@
   var advance = null, pendingAdvance = false, gen = 0;
   var queue = [], busy = false, onDone = null;
   var DISCS = [];
+  var activeReveal = -1;
   /* 必须与 pool.js:26 的 RARITY 一致：0='?' 未定档，1..5 = N/R/SR/SSR/UR */
   var RARITY = ['?','N','R','SR','SSR','UR'];
 
@@ -387,6 +400,18 @@
     return RARITY[t] || 'N';
   }
   function nameOf(i){ return (SC.disc && SC.disc.nameOf) ? SC.disc.nameOf(i) : ('App ' + i); }
+  function setRevealName(i){
+    activeReveal = i;
+    var P = SC.pool;
+    if (!P || !P.namesReady || !P.namesReady()) {
+      el.nameplate.classList.remove('on');
+      return;
+    }
+    var name = nameOf(draws[i]);
+    el.nameText.textContent = name;
+    el.nameplate.title = name;
+    el.nameplate.classList.add('on');
+  }
   function appidOf(i){ return SC.pool && SC.pool.appidAt ? SC.pool.appidAt(i) : 0; }
   function priceOf(i){ return SC.pool && SC.pool.priceAt ? SC.pool.priceAt(i) : 0; }
   function isDup(j){ return !!(job.result.drawNew && !job.result.drawNew[j]); }
@@ -441,7 +466,7 @@
       cv.style.zIndex = String(20 - i);
       cv.style.transform = discPile(i);
       try {
-        if (SC.disc && SC.disc.paintSoloDisc) SC.disc.paintSoloDisc(cv, draws[i], DISC_R, true);
+        if (SC.disc && SC.disc.paintSoloDisc) SC.disc.paintSoloDisc(cv, draws[i], DISC_R, false);
       } catch(e){}
       el.bundle.appendChild(cv);
       DISCS.push(cv);
@@ -504,10 +529,8 @@
       var label = rows[i].querySelector('.ub-nm');
       if (label) label.textContent = name;
       rows[i].title = '查看「' + name + '」详情';
-      if (DISCS[i] && SC.disc && SC.disc.paintSoloDisc){
-        try { SC.disc.paintSoloDisc(DISCS[i], draws[i], DISC_R, true); } catch(e){}
-      }
     }
+    if (activeReveal >= 0 && activeReveal < n) setRevealName(activeReveal);
   }
 
   function resetStage(){
@@ -522,6 +545,8 @@
     el.bundle.style.transform = 'scale(1)';
     el.bundle.style.opacity = '1'; el.bundle.style.display = '';
     el.bundle.classList.remove('drawing');
+    activeReveal = -1;
+    el.nameText.textContent = ''; el.nameplate.title = ''; el.nameplate.classList.remove('on');
     el.tray.classList.remove('on'); el.tray.style.transition = ''; el.tray.style.opacity = '';
     el.shadow.classList.remove('on');
     el.hint.classList.remove('hidden','up');
@@ -659,6 +684,7 @@
     SFX.draw(i);
     await sleep(200);
     if (my !== gen) return;
+    setRevealName(i);
     SFX.pop(i);
     if (el.prog.children[i]) el.prog.children[i].classList.add('on');
     showTap(i);
@@ -680,6 +706,8 @@
       try { await P.loadNames(); } catch(e) { console.warn('游戏名称加载失败：', e); }
     }
     if (P && P.namesReady && P.namesReady()) refreshNames();
+    activeReveal = -1;
+    el.nameplate.classList.remove('on');
     SFX.open();
     el.dim.classList.add('on'); el.sheet.classList.add('open');
     state = 'list';
