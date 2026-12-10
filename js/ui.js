@@ -36,6 +36,11 @@
     el._t = setTimeout(() => el.classList.remove('on'), ms || 2200);
   }
 
+  function playGameSound(kind) {
+    const sound = window.SC && window.SC.unbind && window.SC.unbind.sound;
+    if (sound) sound(kind);
+  }
+
   function fmt(n) {
     if (n >= 100000) return (n / 10000).toFixed(1) + ' 万';
     return Math.round(n).toLocaleString('en-US');
@@ -1444,6 +1449,7 @@
     settleJobs++;
     return ECO.settleOfflineAuto(Date.now(), { packId: ECO.state().autoPack, budgetMs: 8 }).then((s) => {
       renderAll(true);
+      if (s.giftLevels) playGameSound('levelup');
       if (s.packs > 0 || manual || s.newCount > 0 || s.gain > 0) {
         showReport(s);
       }
@@ -2147,6 +2153,7 @@
     $('giftClaim').classList.remove('show');
     lastGiftPromptKey = '';
     if (!total) return;
+    playGameSound('reward');
     SAVE.markDirty();
     renderAll(true);
     updateGiftButton();
@@ -2224,6 +2231,7 @@
       : kind === 'misc' ? ECO.claimMiscMilestone(button.dataset.milestone)
       : ECO.claimCollectionMilestone(button.dataset.milestone);
     if (!result.ok) { toast(result.reason === 'locked' ? '尚未达成这个里程碑' : '这个里程碑已经领取'); return; }
+    playGameSound('reward');
     renderMilestones();
     renderPacks(); renderHero();
     if (result.talentPoints) toast('获得 ' + result.talentPoints + ' 鉴赏点，可用于天赋升级', 3000);
@@ -2496,6 +2504,7 @@
         $('dpick').classList.remove('show');
         if (r.ok) {
           afterSlotChange();
+          playGameSound('place');
           toast('已换上：' + DISC.nameOf(i), 2000);
         } else {
           toast('换位失败：' + r.reason);
@@ -2528,12 +2537,14 @@
     if (at >= 0) {
       ECO.removeSlot(at);
       afterSlotChange();
+      playGameSound('remove');
       toast('已移出展示位', 1800);
       return;
     }
     const r = ECO.placeCard(i);
     if (r.ok) {
       afterSlotChange();
+      playGameSound('place');
       toast('已放入展示位第 ' + (r.slot + 1) + ' 位', 1800);
     } else if (r.reason === 'full') {
       openPicker();
