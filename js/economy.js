@@ -893,12 +893,14 @@
       if (!dynamicSet) {
         out.push({
           id: baseId,
+          trackId: base.id,
           title: base.title,
           description: base.description,
           games,
           currentCount,
           totalCount,
           targetCount: totalCount,
+          label: '全收',
           namesReady,
           talentPoints: base.talentPoints,
           available,
@@ -916,6 +918,7 @@
         const targetCount = Math.ceil(totalCount * stage.percent / 100);
         out.push({
           id,
+          trackId: base.id,
           title: base.title,
           description: base.description,
           games,
