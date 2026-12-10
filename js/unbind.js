@@ -38,11 +38,7 @@
       'opacity:0;transition:opacity .24s}',
     '#ub-root .ub-shadow.on{opacity:1}',
 
-    '#ub-root .ub-tray{position:absolute;left:110px;top:275px;width:170px;height:242px;z-index:5;border-radius:3px;',
-      'background:linear-gradient(180deg,#1b1830,#100e1c 72%,#141126);',
-      'box-shadow:0 0 0 1px rgba(255,255,255,.1) inset,0 0 34px rgba(0,0,0,.55) inset,0 12px 26px rgba(0,0,0,.5);',
-      'opacity:0;transition:opacity .24s}',
-    '#ub-root .ub-tray.on{opacity:1}',
+    '#ub-root .ub-tray{display:none}',
 
     '#ub-root .ub-bundle{position:absolute;left:107px;top:272px;width:176px;height:248px;z-index:6;',
       'transition:transform .32s cubic-bezier(.2,.9,.3,1),opacity .24s ease;transform-origin:50% 60%}',
@@ -60,6 +56,19 @@
     '#ub-root .ub-nameplate span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;',
       'color:#fff;font:700 15px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.01em;',
       'text-shadow:0 1px 2px rgba(0,0,0,.7);overflow-wrap:anywhere}',
+    '#ub-root .ub-reveal-badges{position:absolute;left:108px;top:290px;z-index:19;display:flex;flex-direction:column;',
+      'align-items:flex-start;gap:0;pointer-events:none;opacity:0;transform:translate(-4px,6px) rotate(-8deg);',
+      'transition:opacity .18s,transform .18s}',
+    '#ub-root .ub-reveal-badges.on{opacity:1;transform:translate(0,0) rotate(-8deg)}',
+    '#ub-root .ub-new{display:none;align-items:center;padding:3px 7px 2px;border:1px solid #a4d007;border-radius:4px;',
+      'background:rgba(13,19,13,.88);color:#a4d007;font:900 10px/1 "Segoe UI",Arial,sans-serif;letter-spacing:.08em;',
+      'font-style:italic;text-shadow:0 0 8px rgba(164,208,7,.6);box-shadow:0 0 8px rgba(164,208,7,.28)}',
+    '#ub-root .ub-new.on{display:inline-flex}',
+    '#ub-root .ub-rarity{position:relative;margin:1px 0 0 -2px;padding:0 2px;color:#c08bff;',
+      'font:italic 900 27px/.95 Georgia,"Times New Roman",serif;letter-spacing:-1.4px;',
+      'text-shadow:0 0 8px currentColor,0 1px 0 rgba(0,0,0,.65);-webkit-text-stroke:.35px rgba(255,255,255,.42)}',
+    '#ub-root .ub-rarity:after{content:"";position:absolute;left:4px;right:2px;bottom:-5px;height:1px;',
+      'background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.9}',
 
     '#ub-root .ub-wrap{position:absolute;left:107px;top:272px;width:176px;height:248px;z-index:14;pointer-events:none}',
     '#ub-root .ub-wf{position:absolute;inset:0;overflow:hidden;border-radius:3px;',
@@ -244,6 +253,7 @@
         '<div class="ub-pull"><span class="ub-tail"></span></div>',
       '</div>',
       '<div class="ub-prog"></div>',
+      '<div class="ub-reveal-badges" aria-hidden="true"><span class="ub-new">NEW!</span><b class="ub-rarity"></b></div>',
       '<div class="ub-nameplate" aria-live="polite"><span></span></div>',
       '<div class="ub-tap"></div>',
       '<div class="ub-hint">',
@@ -279,6 +289,7 @@
     skip: q('.ub-skip'), dim: q('.ub-dim'), sheet: q('.ub-sheet'),
     cnt: q('.ub-cnt'), pgf: q('.ub-pg i'), rows: q('.ub-rows'),
     nameplate: q('.ub-nameplate'), nameText: q('.ub-nameplate span'),
+    revealBadges: q('.ub-reveal-badges'), newTag: q('.ub-new'), rarityTag: q('.ub-rarity'),
     subName: q('.ub-subline b'), subDesc: q('.ub-subline span'),
     subRefund: q('.ub-subline s'),
     ledger: q('.ub-ledger'), ltPrice: q('.ub-lt-price'),
@@ -413,6 +424,13 @@
     el.nameplate.classList.add('on');
   }
   function appidOf(i){ return SC.pool && SC.pool.appidAt ? SC.pool.appidAt(i) : 0; }
+  function setRevealBadges(j){
+    var idx = draws[j], rarity = rarityOf(idx);
+    el.rarityTag.textContent = rarity;
+    el.rarityTag.style.color = RARITY_COLOR[rarity] || RARITY_COLOR['?'];
+    el.newTag.classList.toggle('on', !!(job.result.drawNew && job.result.drawNew[j]));
+    el.revealBadges.classList.add('on');
+  }
   function priceOf(i){ return SC.pool && SC.pool.priceAt ? SC.pool.priceAt(i) : 0; }
   function isDup(j){ return !!(job.result.drawNew && !job.result.drawNew[j]); }
 
@@ -547,6 +565,7 @@
     el.bundle.classList.remove('drawing');
     activeReveal = -1;
     el.nameText.textContent = ''; el.nameplate.title = ''; el.nameplate.classList.remove('on');
+    el.revealBadges.classList.remove('on'); el.newTag.classList.remove('on'); el.rarityTag.textContent = '';
     el.tray.classList.remove('on'); el.tray.style.transition = ''; el.tray.style.opacity = '';
     el.shadow.classList.remove('on');
     el.hint.classList.remove('hidden','up');
@@ -685,6 +704,7 @@
     await sleep(200);
     if (my !== gen) return;
     setRevealName(i);
+    setRevealBadges(i);
     SFX.pop(i);
     if (el.prog.children[i]) el.prog.children[i].classList.add('on');
     showTap(i);
@@ -708,6 +728,7 @@
     if (P && P.namesReady && P.namesReady()) refreshNames();
     activeReveal = -1;
     el.nameplate.classList.remove('on');
+    el.revealBadges.classList.remove('on');
     SFX.open();
     el.dim.classList.add('on'); el.sheet.classList.add('open');
     state = 'list';
