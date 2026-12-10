@@ -327,7 +327,23 @@
   /* 必须与 pool.js:26 的 RARITY 一致：0='?' 未定档，1..5 = N/R/SR/SSR/UR */
   var RARITY = ['?','N','R','SR','SSR','UR'];
 
-  var RARITY_COLOR = { UR:'#ffcc4d', SSR:'#c08bff', SR:'#a8c8e0', R:'#7d8fa0', N:'#61707f', '?':'#8d8175' };
+  var RARITY_COLOR = { UR:'#ffffff', SSR:'#b879f2', SR:'#4c9dff', R:'#42c966', N:'#f2f4f7', '?':'#9ca1a7' };
+  function setRarityTextColor(el, rarity){
+    var color = RARITY_COLOR[rarity] || RARITY_COLOR['?'];
+    el.style.color = color;
+    el.style.backgroundImage = '';
+    el.style.backgroundClip = '';
+    el.style.webkitBackgroundClip = '';
+    el.style.webkitTextFillColor = '';
+    if (rarity === 'UR') {
+      el.style.color = 'transparent';
+      el.style.webkitTextFillColor = 'transparent';
+      el.style.backgroundImage = 'linear-gradient(90deg,#ff5c7a 0%,#ffd45e 25%,#61df91 50%,#48bfff 75%,#bd75ff 100%)';
+      el.style.backgroundClip = 'text';
+      el.style.webkitBackgroundClip = 'text';
+      el.style.textShadow = '0 1px 3px rgba(0,0,0,.75)';
+    }
+  }
   function rarityOf(i){
     var P = SC.pool;
     if (!P || !P.rarityAt) return 'N';
@@ -351,7 +367,7 @@
   function setRevealBadges(j){
     var idx = draws[j], rarity = rarityOf(idx);
     el.rarityTag.textContent = rarity;
-    el.rarityTag.style.color = RARITY_COLOR[rarity] || RARITY_COLOR['?'];
+    setRarityTextColor(el.rarityTag, rarity);
     el.newTag.classList.toggle('on', !!(job.result.drawNew && job.result.drawNew[j]));
     el.revealBadges.classList.add('on');
   }
@@ -413,7 +429,7 @@
       var nm = document.createElement('div'); nm.className = 'ub-nm'; nm.textContent = nameOf(idx);
       var mt = document.createElement('div'); mt.className = 'ub-mt';
       var r = rarityOf(idx);
-      var tag = document.createElement('i'); tag.textContent = r; tag.style.color = RARITY_COLOR[r] || '#8f98a0';
+      var tag = document.createElement('i'); tag.textContent = r; setRarityTextColor(tag, r);
       var sid = document.createElement('span'); sid.textContent = 'STEAM-' + String(appidOf(idx)).padStart(7,'0');
       mt.appendChild(tag); mt.appendChild(sid); main.appendChild(nm); main.appendChild(mt);
       var side = document.createElement('div'); side.className = 'ub-rside';
