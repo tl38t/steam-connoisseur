@@ -767,7 +767,10 @@
     const p = PK.PACKS[s.packId];
     const meta = ['离线 ' + (s.capped / 3600).toFixed(1) + ' 小时'];
     if (s.giftLevels) meta.push('鉴赏家升级 ×' + s.giftLevels + ' · 礼盒 ' + (s.giftPacks || 0) + ' 包待领取');
-    if (p) meta.push('自动使用 ' + p.name);
+    if (s.locked) meta.push('自动开包需收集 ' + fmt(ECO.AUTO_UNLOCK_OWNED) + ' 款后开放');
+    else if (s.packs === 0 && s.gain > 0) meta.push('金币不足以开启一包');
+    else if (s.packs === 0 && s.gain <= 0) meta.push('本次没有离线收益');
+    if (p && s.packs > 0) meta.push('自动使用 ' + p.name);
     if (s.packFallback) meta.push('原包已抽干 · 回落标准包');
     if (s.overflow > 0) meta.push('超出封顶 ' + (s.overflow / 3600).toFixed(1) + ' 小时');
     $('rpMeta').textContent = meta.join(' · ');
@@ -841,7 +844,9 @@
     if (!groups) {
       const d = document.createElement('div');
       d.className = 'rpnone';
-      d.textContent = '这一段时间没有开出新款。';
+      d.textContent = s.packs > 0 ? '这一段时间没有开出新款。'
+        : s.locked ? '自动开包尚未开放；离线收益已结算到钱包。'
+        : s.gain > 0 ? '本次只结算了金币，没有开包。' : '本次没有离线收益。';
       box.appendChild(d);
     }
 
@@ -1389,22 +1394,15 @@
   });
 
   /* ---------- 离线结算 ----------
-   * 两条出口：
-   *   · 自动开包解锁了、且这趟真的开了包 → 弹「离线战报」浮层（按稀有度分组列新卡）
-   *   · 没解锁 / 币不够一包 → 只给一句 toast，卡留着让玩家自己开
+   * 有开包结果或本次结算有内容时都显示居中战报；没有任何离线进度的后台启动不打扰玩家。
    */
   let settleJobs = 0;
   function settle(manual) {
     settleJobs++;
     return ECO.settleOfflineAuto(Date.now(), { packId: ECO.state().autoPack, budgetMs: 8 }).then((s) => {
       renderAll(true);
-      if (s.packs > 0) {
+      if (s.packs > 0 || manual || s.newCount > 0 || s.gain > 0) {
         showReport(s);
-      } else if (manual || s.newCount > 0 || s.gain > 0) {
-        let msg = '离线 ' + (s.capped / 3600).toFixed(1) + ' 小时：+' + Math.round(s.gain) + ' 币';
-        if (s.locked) msg += ' · 自动开包在收集 ' + fmt(ECO.AUTO_UNLOCK_OWNED) + ' 款后开放';
-        else if (s.gain > 0) msg += ' · 还不够开一包';
-        toast(msg, 3600);
       }
       if (s.newCount > 0) invalidateCollect();
       return s;
