@@ -325,6 +325,7 @@
   caseOpen.src = 'img/pack/jewel-case-open.webp';
 
   const printedCases = new Map();
+  let openingCase = null;
   let blankCaseLid = null;
 
   function caseCanvas(width, height) {
@@ -366,8 +367,9 @@
     return canvas;
   }
 
-  function printedCase(id, hue) {
-    if (printedCases.has(id)) return printedCases.get(id);
+  function printedCase(id, hue, forOpening) {
+    if (forOpening && openingCase?.id === id) return openingCase.canvas;
+    if (!forOpening && printedCases.has(id)) return printedCases.get(id);
     const canvas = caseCanvas(440, 500);
     const ctx = canvas.getContext('2d');
     ctx.filter = 'hue-rotate(' + (hue - 205) + 'deg)';
@@ -392,8 +394,15 @@
       ctx.drawImage(print, 0, y, print.width, 1,
         left, far.y + (near.y - far.y) * p, right - left, (near.y - far.y) * (q - p));
     }
-    printedCases.set(id, canvas);
-    return canvas;
+    // Keep small shop thumbnails and only one full-resolution animation cover.
+    if (forOpening) {
+      openingCase = { id, canvas };
+      return canvas;
+    }
+    const thumbnail = caseCanvas(220, 250);
+    thumbnail.getContext('2d').drawImage(canvas, 0, 0, 220, 250);
+    printedCases.set(id, thumbnail);
+    return thumbnail;
   }
 
   // The artwork supplies both lid poses. Canvas only places the sprites and moves the tear strip.
@@ -448,7 +457,7 @@
       ctx.globalAlpha = 1 - flip;
       if (typeBadge?.solid) {
         ctx.filter = 'none';
-        ctx.drawImage(printedCase(id, hue), left, top, spriteWidth, spriteHeight);
+        ctx.drawImage(printedCase(id, hue, Boolean(motion)), left, top, spriteWidth, spriteHeight);
       } else {
         ctx.drawImage(caseClosed, left, top, spriteWidth, spriteHeight);
       }
