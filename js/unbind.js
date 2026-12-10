@@ -673,9 +673,14 @@
     await sleep(110);
   }
 
-  function openSheet(){
-    SFX.open();
+  async function openSheet(){
     el.skip.classList.remove('on'); el.tap.classList.remove('on');
+    var P = SC.pool;
+    if (P && P.loadNames && P.namesReady && !P.namesReady()) {
+      try { await P.loadNames(); } catch(e) { console.warn('游戏名称加载失败：', e); }
+    }
+    if (P && P.namesReady && P.namesReady()) refreshNames();
+    SFX.open();
     el.dim.classList.add('on'); el.sheet.classList.add('open');
     state = 'list';
   }
@@ -713,7 +718,8 @@
     await sleep(200);
     if (my !== gen) return;
     SFX.sink(); el.tap.classList.remove('on');
-    openSheet();
+    await openSheet();
+    if (my !== gen) return;
     el.bundle.style.transition = 'opacity .34s ease'; el.bundle.style.opacity = '0';
     el.tray.style.transition = 'opacity .34s ease'; el.tray.style.opacity = '0';
     el.prog.classList.remove('on'); el.shadow.classList.remove('on');
@@ -740,7 +746,8 @@
     el.bundle.style.transition = 'opacity .18s ease'; el.bundle.style.opacity = '0';
     await sleep(190);
     if (my !== gen) return;
-    SFX.sink(); openSheet();
+    SFX.sink(); await openSheet();
+    if (my !== gen) return;
     await deposit(my, true);
   }
   async function deposit(my, fast){
