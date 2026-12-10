@@ -349,9 +349,12 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 #curator .ms-panel{padding-bottom:8px}
 #curator .ms-special-games{display:flex;flex-direction:column;gap:5px;margin-top:9px}
 #curator .ms-special-track{margin:12px 12px 0;padding:8px 9px 1px;border:1px solid rgba(255,255,255,.06);border-radius:5px;background:#0d151e}
-#curator .ms-special-track-head{display:flex;align-items:baseline;gap:8px}
-#curator .ms-special-track-head b{font:700 11px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;color:#cbd9e5}
-#curator .ms-special-track-head span{margin-left:auto;font:400 10px/1.2 "Segoe UI","Microsoft YaHei",sans-serif;color:#8296aa;font-variant-numeric:tabular-nums}
+#curator .ms-special-track-head{display:flex;align-items:center;gap:7px}
+#curator .ms-special-track-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 11px/1.3 "Segoe UI","Microsoft YaHei",sans-serif;color:#cbd9e5}
+#curator .ms-special-track-head span{margin-left:auto;flex:0 0 auto;font:400 10px/1.2 "Segoe UI","Microsoft YaHei",sans-serif;color:#8296aa;font-variant-numeric:tabular-nums}
+#curator .ms-special-toggle{flex:0 0 auto;padding:5px 7px;border:1px solid rgba(102,192,244,.2);border-radius:4px;background:#142131;color:#8fb8d4;font:600 9.5px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
+#curator .ms-special-toggle[aria-expanded="true"]{border-color:#3d7fb8;background:#1c3f5e;color:#d6edfb}
+#curator .ms-special-track .ms-detail{margin:0 0 8px;padding:9px}
 #curator .ms-special-track .ms-route{margin:10px 0 9px}
 #curator .ms-special-game{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(255,255,255,.06);border-radius:4px;background:#0f1720;color:#9aabba;font:400 10.5px/1.3 "Segoe UI","Microsoft YaHei",sans-serif}
 #curator .ms-special-game i{width:14px;color:#73879a;font-style:normal;text-align:center}
