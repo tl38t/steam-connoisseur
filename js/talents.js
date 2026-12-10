@@ -51,20 +51,24 @@
     return { name: '全知者', color: '#f2e14a' };
   }
 
-  /* 等级礼盒（设计稿 d3c）：升级时累加到待领取列表，领取后转入库存。
-   * 段 VI 只在 115/120/125/130 四级发；满级 135 单独一档。 */
+  /* 升级礼盒按等级发放，先进入待领取列表；额外随机包仅从当前已解锁的包型抽取。 */
   const GIFTS = [
     [2, 20, [{ id: 'standard', n: 2 }]],
-    [21, 45, [{ id: 'bulk', n: 3 }]],
-    [46, 70, [{ id: 'r', n: 3 }]],
-    [71, 85, [{ id: 'sr', n: 3 }]],
-    [86, 110, [{ id: 'rare', n: 3 }]],
+    [21, 45, [{ id: 'bulk', n: 2 }]],
+    [46, 70, [{ id: 'bulk', n: 2 }, { id: 'r', n: 1 }]],
+    [71, 85, [{ id: 'bulk', n: 2 }, { id: 'sr', n: 1 }]],
+    [86, 110, [{ id: 'bulk', n: 3 }, { id: 'rare', n: 1 }]],
   ];
   function giftAt(lv) {
     for (const g of GIFTS) if (lv >= g[0] && lv <= g[1]) return g[2];
-    if (lv >= 115 && lv <= 130 && lv % 5 === 0) return [{ id: 'rare', n: 6 }];
-    if (lv >= 135) return [{ id: 'rare', n: 9 }, { id: 'legend', n: 9 }];
+    if (lv >= 111) return [{ id: 'bulk', n: 3 }, { id: 'rare', n: 1 }];
     return null;
+  }
+  function randomGiftCountAt(lv) {
+    if (lv >= 111) return 3;
+    if (lv >= 70) return 2;
+    if (lv >= 20) return 1;
+    return 0;
   }
 
   /* ---------- 统一等级门槛：40 档 Lv4..Lv130 ---------- */
@@ -192,7 +196,7 @@
 
   window.SC = window.SC || {};
   window.SC.talents = {
-    XP_W, xpThreshold, levelFromXp, xpProgress, TITLES, titleOf, giftAt, GATE, gateOf,
+    XP_W, xpThreshold, levelFromXp, xpProgress, TITLES, titleOf, giftAt, randomGiftCountAt, GATE, gateOf,
     list, byId, freshTalents, normalizeTalents, lvOf, prereq, EYE_CHAIN, EYE_NEED,
     ASSUMED_PRICE,
   };
