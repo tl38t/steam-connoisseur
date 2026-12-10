@@ -98,6 +98,27 @@
     { id: '100', percent: 100, rewards: { newcard: 5, super: 5 } },
   ];
 
+  const WEEKDAY_TITLE_RE = /\\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|星期[一二三四五六日]|[月火水木金土日]曜日/i;
+  const MONTH_TITLE_RE = /\\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\\b|(?:十二|十一|十|[一二三四五六七八九])月|(?:^|[^0-9])(?:1[0-2]|[1-9])月/i;
+  const SPECIAL_TITLE_GAMES = Object.create(null);
+
+  function collectSpecialTitleGames(key, pattern) {
+    if (!POOL || !POOL.namesReady()) return null;
+    if (!SPECIAL_TITLE_GAMES[key]) {
+      const found = [];
+      for (let i = 0; i < POOL.count(); i++) {
+        const name = POOL.nameAt(i);
+        if (name && pattern.test(name)) found.push({ index: i, appid: POOL.appidAt(i), name });
+      }
+      found.sort((a, b) => a.name.localeCompare(b.name));
+      SPECIAL_TITLE_GAMES[key] = found;
+    }
+    return SPECIAL_TITLE_GAMES[key].map((game) => Object.assign({}, game, {
+      available: true,
+      owned: hasOwned(game.index),
+    }));
+  }
+
   const SPECIAL_MILESTONES = [
     {
       id: 'bread-surgery', title: '主刀医生，面包患者',
@@ -137,6 +158,18 @@
         { appid: 1568590, name: 'Goose Goose Duck' },
         { appid: 1966720, name: 'Lethal Company' },
       ],
+      talentPoints: 5,
+    },
+    {
+      id: 'weekday-titles', title: '日日不停',
+      description: '把名称含有 Monday–Sunday、星期一–星期日或月曜日–日曜日的游戏都收进图鉴。',
+      titleMatcher: 'weekday',
+      talentPoints: 5,
+    },
+    {
+      id: 'month-titles', title: '月月不休',
+      description: '把名称含有 January–December、中文月份或日文数字月份的游戏都收进图鉴。',
+      titleMatcher: 'month',
       talentPoints: 5,
     },
   ];
@@ -777,23 +810,35 @@
   function specialMilestones() {
     const claimed = state.milestoneClaimed || [];
     return SPECIAL_MILESTONES.map((base) => {
-      const games = base.games.map((game) => {
-        const index = POOL.idxOfAppid(game.appid);
-        return Object.assign({}, game, {
-          index,
-          available: index >= 0,
-          owned: index >= 0 && hasOwned(index),
+      const titleSet = !!base.titleMatcher;
+      const namesReady = !titleSet || !!(POOL && POOL.namesReady());
+      const pattern = base.titleMatcher === 'weekday' ? WEEKDAY_TITLE_RE : MONTH_TITLE_RE;
+      const games = titleSet
+        ? (collectSpecialTitleGames(base.titleMatcher, pattern) || [])
+        : base.games.map((game) => {
+          const index = POOL.idxOfAppid(game.appid);
+          return Object.assign({}, game, {
+            index,
+            available: index >= 0,
+            owned: index >= 0 && hasOwned(index),
+          });
         });
-      });
-      const available = games.every((game) => game.available);
+      const available = titleSet
+        ? namesReady && games.length > 0
+        : games.every((game) => game.available);
+      const currentCount = games.reduce((count, game) => count + (game.owned ? 1 : 0), 0);
+      const totalCount = games.length;
       return {
         id: 'special:' + base.id,
         title: base.title,
         description: base.description,
         games,
+        currentCount,
+        totalCount,
+        namesReady,
         talentPoints: base.talentPoints,
         available,
-        unlocked: available && games.every((game) => game.owned),
+        unlocked: available && totalCount > 0 && currentCount === totalCount,
         claimed: claimed.indexOf('special:' + base.id) >= 0,
       };
     });
