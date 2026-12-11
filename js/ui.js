@@ -71,8 +71,38 @@
   /* 按「上屏字符串」比较而不是按数值阈值：两位小数下只要分位变了就必然重画，
    * 分位没变就一次 DOM 都不写（0.047 币/秒时约 5Hz，不是每帧）。 */
   let lastCoinsStr = '';
+  let talentNoticeSignature = null;
+  let hasClaimableTalentMilestone = false;
+  function refreshTalentMilestoneNotice(state) {
+    const stats = state.stats || {};
+    const claimedCount = (state.milestoneClaimed || []).length;
+    const typeMeta = window.__TYPE_PACKS__ && window.__TYPE_PACKS__.meta || [];
+    const namesReady = P.namesReady ? P.namesReady() : true;
+    const signature = [
+      ECO.ownedCount(), stats.packs || 0, stats.dup || 0, claimedCount,
+      namesReady ? 1 : 0, typeMeta.length,
+    ].join(':');
+    if (signature === talentNoticeSignature) return;
+    talentNoticeSignature = signature;
+
+    const hasAvailablePointReward = (items) => items.some((item) =>
+      item.unlocked && !item.claimed && item.talentPoints > 0);
+    const collectionScopes = ['all'];
+    for (let i = 0; i < P.RARITY.length; i++) collectionScopes.push('rarity:' + i);
+    for (let i = 0; i < typeMeta.length; i++) collectionScopes.push('type:' + i);
+    hasClaimableTalentMilestone = collectionScopes.some((scope) =>
+      hasAvailablePointReward(ECO.collectionMilestones(scope)));
+    if (!hasClaimableTalentMilestone) {
+      hasClaimableTalentMilestone = hasAvailablePointReward(ECO.specialMilestones());
+    }
+    if (!hasClaimableTalentMilestone) {
+      hasClaimableTalentMilestone = ['packs', 'duplicates'].some((track) =>
+        hasAvailablePointReward(ECO.miscMilestones(track)));
+    }
+  }
   function renderTop() {
     const state = ECO.state();
+    refreshTalentMilestoneNotice(state);
     const c = state.coins;
     const cs = walletStr(c);
     if (cs !== lastCoinsStr) {
@@ -81,9 +111,10 @@
     }
     const talentPoints = Math.max(0, Math.floor(state.talentPoints || 0));
     $('talentPointsTop').textContent = fmt(talentPoints);
-    $('talentPointDot').hidden = talentPoints === 0;
+    const showTalentDot = talentPoints > 0 || hasClaimableTalentMilestone;
+    $('talentPointDot').hidden = !showTalentDot;
     $('tabbar').querySelector('[data-tab="curator"]').setAttribute('aria-label',
-      talentPoints > 0 ? '鉴赏家，有未使用的鉴赏点' : '鉴赏家');
+      showTalentDot ? (talentPoints > 0 ? '鉴赏家，有未使用的鉴赏点' : '鉴赏家，有可领取的鉴赏点奖励') : '鉴赏家');
     $('cps').textContent = '+' + ECO.coinsPerSec().toFixed(3) + ' 币/秒';
     const owned = ECO.ownedCount(), N = P.count();
     const pct = owned / N * 100;
