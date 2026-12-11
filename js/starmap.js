@@ -173,7 +173,10 @@
     function link(a, b, opt) {
       LINKS.push({ a, b, bulge: opt && opt.bulge || 0, kind: opt && opt.kind || 'tree' });
     }
-    D.funcs.forEach((f) => link(core, BY_ID[f.id]));
+    D.funcs.forEach((f) => {
+      if (f.id !== 'cd') link(core, BY_ID[f.id]);
+    });
+    link(BY_ID.autoOpen, BY_ID.cd, { kind: 'prereq' });
     D.groups.forEach((g) => link(BY_ID[g.parent], BY_ID[g.id]));
     D.groups.forEach((g) => { g.packIds.forEach((pid) => link(BY_ID[g.id], PACK_BY_ID[pid])); });
     for (let i = 1; i < EYE_CHAIN.length; i++) {
@@ -269,7 +272,10 @@
       }
       if (node.kind === 'func') {
         const eyeIndex = EYE_CHAIN.indexOf(node.id);
-        if (eyeIndex > 0) {
+        if (node.id === 'cd') {
+          add('core', 'autoOpen');
+          add('autoOpen', 'cd');
+        } else if (eyeIndex > 0) {
           add('core', EYE_CHAIN[0]);
           for (let i = 1; i <= eyeIndex; i++) add(EYE_CHAIN[i - 1], EYE_CHAIN[i]);
         } else add('core', node.id);
