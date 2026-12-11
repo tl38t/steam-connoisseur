@@ -2178,6 +2178,16 @@
   function renderMilestones() {
     const box = $('cuBody');
     box.innerHTML = '';
+    const canClaim = (items) => items.some((item) => item.unlocked && !item.claimed);
+    const typeMeta = window.__TYPE_PACKS__ && window.__TYPE_PACKS__.meta || [];
+    const collectionScopes = ['all'];
+    for (let i = 0; i < P.RARITY.length; i++) collectionScopes.push('rarity:' + i);
+    for (let i = 0; i < typeMeta.length; i++) collectionScopes.push('type:' + i);
+    const claimableSections = {
+      collection: collectionScopes.some((scope) => canClaim(ECO.collectionMilestones(scope))),
+      special: canClaim(ECO.specialMilestones()),
+      misc: ['packs', 'duplicates'].some((track) => canClaim(ECO.miscMilestones(track))),
+    };
     const sections = [
       { id: 'collection', label: '图鉴' },
       { id: 'special', label: '特殊' },
@@ -2188,9 +2198,12 @@
     for (const section of sections) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'ms-section' + (section.id === milestoneSection ? ' on' : '');
+      button.className = 'ms-section' + (section.id === milestoneSection ? ' on' : '') +
+        (claimableSections[section.id] ? ' claimable' : '');
       button.dataset.msSection = section.id;
       button.textContent = section.label;
+      button.setAttribute('aria-label', section.label +
+        (claimableSections[section.id] ? '，有可领取里程碑' : ''));
       nav.appendChild(button);
     }
     box.appendChild(nav);
