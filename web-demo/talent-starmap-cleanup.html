@@ -95,7 +95,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   </header>
   <div class="actions">
     <div class="hint">点亮的绿色星点可以升级 · 点击任意节点查看详情</div>
-    <button id="readyOnly" class="action-btn" type="button">定位可升级</button>
+    <button id="readyOnly" class="action-btn" type="button" aria-pressed="false">突出可升级</button>
   </div>
   <div class="stats"><span>可升级 <strong id="readyCount">4 项</strong></span><span>·</span><span id="modeLabel">全览星图</span></div>
   <main class="map-shell">
@@ -163,15 +163,17 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
     skills.forEach(s=>{
       const p=polar(s.angle,310);
       const dim=readyOnly&&s.state!=="ready"?" locked":"";
-      html.push('<button type="button" class="star-node skill-node '+s.state+dim+'" data-kind="skill" data-id="'+s.id+'" style="'+posStyle(p)+'" aria-label="'+esc(s.name)+'，'+esc(statusText(s))+'"><span class="orb">'+s.glyph+'</span><span class="label">'+s.name+'</span></button>');
+      const chosen=selected&&selected.id===s.id?" selected":"";
+      html.push('<button type="button" class="star-node skill-node '+s.state+dim+chosen+'" data-kind="skill" data-id="'+s.id+'" style="'+posStyle(p)+'" aria-label="'+esc(s.name)+'，'+esc(statusText(s))+'"><span class="orb">'+s.glyph+'</span><span class="label">'+s.name+'</span></button>');
     });
     groups.forEach(g=>{
       const p=polar(g.angle,660),dim=readyOnly&&g.parent!=="prod"?" locked":"";
       html.push('<button type="button" class="star-node group-node'+dim+(focusGroup===g.id?" selected":"")+'" data-kind="group" data-id="'+g.id+'" style="'+posStyle(p)+'" aria-label="'+esc(g.name)+'类别"><span class="orb">'+g.glyph+'</span><span class="label">'+g.name+'</span></button>');
       g.packs.forEach((name,i)=>{
-        const p2=polar(g.angle+(i===0?-4:4),900);
+        const p2=polar(g.angle+(i===0?-6:6),900);
         const packReady=focusGroup===g.id;
-        html.push('<button type="button" class="star-node pack-node '+(packReady?"ready":"")+'" data-kind="pack" data-group="'+g.id+'" data-name="'+esc(name)+'" style="'+posStyle(p2)+'" aria-label="'+esc(name)+'议价天赋"><span class="pack-disc"></span></button>');
+        const packSelected=selected&&selected.id==="pack:"+g.id+":"+name?" selected":"";
+        html.push('<button type="button" class="star-node pack-node '+(packReady?"ready":"")+packSelected+'" data-kind="pack" data-group="'+g.id+'" data-name="'+esc(name)+'" style="'+posStyle(p2)+'" aria-label="'+esc(name)+'议价天赋"><span class="pack-disc"></span></button>');
         if(packReady)lines.push(path(polar(g.angle,660),p2,"",true));
       });
     });
@@ -222,7 +224,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   });
   document.getElementById("readyOnly").addEventListener("click",e=>{
     readyOnly=!readyOnly;e.currentTarget.classList.toggle("on",readyOnly);
-    e.currentTarget.textContent=readyOnly?"显示全部星点":"定位可升级";
+    e.currentTarget.setAttribute("aria-pressed",String(readyOnly));e.currentTarget.textContent=readyOnly?"取消突出":"突出可升级";
     document.getElementById("modeLabel").textContent=readyOnly?"突出可升级天赋":"全览星图";
     draw();
   });
