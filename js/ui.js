@@ -746,6 +746,7 @@
     invalidateCollect();
     const notices = [];
     if (r.giftPacks) notices.push('鉴赏家升级，礼盒 ' + r.giftPacks + ' 包待领取');
+    if (r.talentPointsGained) notices.push('获得鉴赏点 ×' + fmt(r.talentPointsGained));
     if (r.legendGained) notices.push('收藏里程碑：名人包 ×' + r.legendGained + ' 已放入库存');
     if (r.newCount === 0) notices.push('全是重复卡，返还 ' + Math.round(r.refunded) + ' 币');
     if (notices.length) toast(notices.join(' · '), 3200);
@@ -882,8 +883,9 @@
     const p = PK.PACKS[s.packId];
     const meta = ['离线 ' + (s.capped / 3600).toFixed(1) + ' 小时'];
     if (s.giftLevels) meta.push('鉴赏家升级 ×' + s.giftLevels + ' · 礼盒 ' + (s.giftPacks || 0) + ' 包待领取');
+    if (s.talentPointsGained) meta.push('升级获得鉴赏点 ×' + fmt(s.talentPointsGained));
     if (s.legendGained) meta.push('收藏里程碑：名人包 ×' + s.legendGained + ' 已放入库存');
-    if (s.locked) meta.push('自动开包需收集 ' + fmt(ECO.AUTO_UNLOCK_OWNED) + ' 款后开放');
+    if (s.locked) meta.push('鉴赏等级 20 后，在天赋树点亮「自动开包」');
     else if (s.packs === 0 && s.gain > 0) meta.push('金币不足以开启一包');
     else if (s.packs === 0 && s.gain <= 0) meta.push('本次没有离线收益');
     if (p && s.packs > 0) meta.push('自动使用 ' + p.name);
@@ -1461,12 +1463,12 @@
       ECO.state().autoPack = ap;
     }
     sel.value = ap;
-    /* 自动开包是后期功能：解锁前下拉置灰，副行说明还差多少。 */
+    /* 自动开包由天赋树解锁；等级 20 开放购买。 */
     const autoOn = ECO.autoUnlocked();
     sel.disabled = !autoOn;
     $('autoPackTip').textContent = autoOn
       ? '手选。定向包抽干后会回落标准包。'
-      : '收集 ' + fmt(ECO.AUTO_UNLOCK_OWNED) + ' 款后开放（当前 ' + fmt(ECO.ownedCount()) + ' 款）。';
+      : '鉴赏等级 20 后，在天赋树点亮「自动开包」。';
     $('capInfo').textContent = ECO.offlineCapHours() + ' 小时（收集越多越久，24 小时封顶）';
     const lr = SAVE.lastResult();
     /* 【不能只看 lr.at】load() 失败（source:'none'）时也会写 at，于是从没存过的档
@@ -1846,12 +1848,15 @@
       node.dataset.milestoneSelect = m.id;
       node.dataset.milestoneKind = kind;
       if (kind === 'special') node.dataset.milestoneTrack = m.trackId || m.id;
-      const rewardLabel = m.talentPoints
-        ? '鉴赏点 ×' + m.talentPoints
-        : Object.keys(m.rewards || {}).map((id) => {
-            const pack = PK.PACKS[id];
-            return (pack ? pack.name : id) + ' ×' + m.rewards[id];
-          }).join(' + ');
+      const rewardParts = [];
+      if (m.talentPoints) rewardParts.push('鉴赏点 ×' + m.talentPoints);
+      if (m.rewardPacks) rewardParts.push('标准包 ×' + m.rewardPacks);
+      if (m.prodBonus) rewardParts.push('产能 +' + m.prodBonus + '%');
+      for (const id of Object.keys(m.rewards || {})) {
+        const pack = PK.PACKS[id];
+        rewardParts.push((pack ? pack.name : id) + ' ×' + m.rewards[id]);
+      }
+      const rewardLabel = rewardParts.join(' + ');
       node.title = (m.title || label || '') + ' · ' + rewardLabel;
       const dot = document.createElement('i');
       dot.className = 'ms-dot';
@@ -1999,9 +2004,11 @@
 
         const reward = document.createElement('div');
         reward.className = 'ms-reward';
-        reward.textContent = selectedInTrack.rewardPacks > 0
-          ? '奖励：标准包 ×' + selectedInTrack.rewardPacks + ' · 产能 +1%'
-          : '奖励：鉴赏点 ×' + selectedInTrack.talentPoints;
+        const specialRewards = [];
+        if (selectedInTrack.rewardPacks) specialRewards.push('标准包 ×' + selectedInTrack.rewardPacks);
+        if (selectedInTrack.talentPoints) specialRewards.push('鉴赏点 ×' + selectedInTrack.talentPoints);
+        if (selectedInTrack.prodBonus) specialRewards.push('产能 +' + selectedInTrack.prodBonus + '%');
+        reward.textContent = '奖励：' + specialRewards.join(' · ');
         detail.appendChild(reward);
 
         const claim = document.createElement('button');
