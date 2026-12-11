@@ -398,7 +398,8 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 #curator .ms-scope{flex:0 0 auto;padding:6px 9px;border:1px solid #2a3947;border-radius:12px;background:#121a24;color:#8296aa;font:600 10px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
 #curator .ms-scope.on{border-color:#4c8fbd;background:#1c3f5e;color:#d6edfb}
 #curator .ms-sections{display:flex;gap:5px;margin:9px 12px 0}
-#curator .ms-section{flex:1;padding:8px 6px;border:1px solid #2a3947;border-radius:5px;background:#121a24;color:#8296aa;font:700 11px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
+#curator .ms-section{position:relative;flex:1;padding:8px 6px;border:1px solid #2a3947;border-radius:5px;background:#121a24;color:#8296aa;font:700 11px/1 "Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer}
+#curator .ms-section.claimable::after{content:"";position:absolute;top:4px;right:6px;width:7px;height:7px;border:2px solid #121a24;border-radius:50%;background:#beee11;box-shadow:0 0 0 1px rgba(190,238,17,.2);pointer-events:none}
 #curator .ms-section.on{border-color:#4c8fbd;background:#1c3f5e;color:#d6edfb}
 #curator .ms-panel{padding-bottom:8px}
 #curator .ms-special-games{display:flex;flex-direction:column;gap:5px;margin-top:9px}
