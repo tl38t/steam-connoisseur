@@ -87,6 +87,27 @@
     $('lvNow').textContent = 'Lv ' + lv.lv;
     $('lvNow').style.color = lv.color;
     $('lvFill').style.width = (lv.inLv * 100).toFixed(1) + '%';
+    renderAutoControl();
+  }
+
+  let lastAutoCountdown = null;
+  function renderAutoControl() {
+    const unlocked = ECO.autoUnlocked();
+    const enabled = ECO.autoEnabled();
+    const toggle = $('autoToggle');
+    toggle.disabled = !unlocked;
+    toggle.setAttribute('aria-checked', String(enabled));
+    $('autoToggleText').textContent = enabled ? '开启' : '停止';
+    $('autoState').textContent = !unlocked ? '鉴赏等级 20 解锁自动开包'
+      : enabled ? '在线与离线自动开包已开启' : '在线与离线自动开包已停止';
+    const seconds = ECO.autoOpenCountdown();
+    const label = seconds == null ? '在线倒计时 —'
+      : seconds > 0 ? '在线倒计时 ' + Math.floor(seconds / 60).toString().padStart(2, '0') + ':' + (seconds % 60).toString().padStart(2, '0')
+      : '在线倒计时 00:00 · 等待开启';
+    if (label !== lastAutoCountdown) {
+      $('autoCountdown').textContent = label;
+      lastAutoCountdown = label;
+    }
   }
 
   /* ---------- 拖拽滚动：界面里每个能滚的地方，鼠标按住就能拖 ----------
@@ -1466,7 +1487,7 @@
     const autoOn = ECO.autoUnlocked();
     sel.disabled = !autoOn;
     $('autoPackTip').textContent = autoOn
-      ? '在线和离线自动使用此包；定向包抽干后会回落标准包。'
+      ? '在线与离线共用此包；定向包抽干后会回落标准包。'
       : '鉴赏等级 20 后，在天赋树点亮「自动开包」。';
     $('capInfo').textContent = ECO.offlineCapHours() + ' 小时（收集越多越久，24 小时封顶）';
     const lr = SAVE.lastResult();
@@ -1497,6 +1518,12 @@
     });
   });
 
+  $('autoToggle').addEventListener('click', () => {
+    if (!ECO.autoUnlocked()) { toast('鉴赏等级 20 后可启停自动开包'); return; }
+    const enabled = ECO.setAutoEnabled(!ECO.autoEnabled());
+    renderAutoControl();
+    toast(enabled ? '在线与离线自动开包已开启' : '在线与离线自动开包已停止');
+  });
   $('settleNow').addEventListener('click', () => {
     settle(true);
   });
