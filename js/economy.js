@@ -1199,7 +1199,7 @@
         dt, capped: r.capped, gain: r.gain, overflow: r.overflow, cap: r.cap,
         packs: 0, newCount: 0, cards: 0, byRarityNew: [0, 0, 0, 0, 0, 0],
         newByR: [[], [], [], [], [], []], bestNew: -1,
-        sample: [], auto: false, locked: !unlocked && packId,
+        sample: [], auto: false, locked: !unlocked && packId, paused: unlocked && !autoEnabled(),
       });
     }
 
