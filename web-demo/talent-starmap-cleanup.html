@@ -51,6 +51,7 @@ h1{font-size:18px;line-height:1.2;margin:0}
 .node .glyph{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:50%;border:1px solid #526779;background:#1a2a38;color:#bfd1dc;font-size:12px}
 .node .name{min-width:0;flex:1;font-size:11px}
 .node .meta{display:block;color:#8ea2b4;font-size:9px;margin-top:1px}
+.node.chosen{outline:2px solid var(--blue);outline-offset:1px}
 .node.ready{border-color:#9fc90a;background:linear-gradient(100deg,#273719,#142018);box-shadow:inset 0 0 16px #a4d00713,0 0 13px #a4d00718}
 .node.ready .glyph{border-color:#b5e23c;background:#9ac20e;color:#14200a;box-shadow:0 0 10px #a4d00755}
 .node.ready:after{content:"+";position:absolute;right:7px;top:-6px;width:17px;height:17px;border:2px solid #101b26;border-radius:50%;background:var(--green);color:#15210a;text-align:center;font:bold 13px/13px Arial}
@@ -179,7 +180,7 @@ h1{font-size:18px;line-height:1.2;margin:0}
 (function(){
   const branches = [
     {id:"efficiency", name:"经营效率", color:"#e0b855", icon:"◉", nodes:[
-      {id:"prod",name:"钞能力",glyph:"¥",meta:"Lv 2 / 20 · 每级提高币获取",state:"owned",level:2,max:20,cost:3,desc:"提高持续产币效率，满级效果 +30%。"},
+      {id:"prod",name:"钞能力",glyph:"¥",meta:"Lv 2 / 20 · 每级提高币获取",state:"owned",level:2,max:20,cost:1,desc:"提高持续产币效率，满级效果 +30%。下一次升级消耗 1 鉴赏点。"},
       {id:"display",name:"展示位",glyph:"▣",meta:"Lv 1 / 5 · 展示位容量",state:"ready",level:1,max:5,cost:4,desc:"增加一格展示位。下一次升级消耗 4 鉴赏点。"},
       {id:"rebate",name:"鉴赏返利",glyph:"↻",meta:"Lv 5 / 25 · 重复卡返币",state:"locked",level:5,max:25,cost:5,desc:"提高重复卡返还比例；需要达到鉴赏家等级 20。",requirement:"鉴赏家 Lv 20"}
     ]},
