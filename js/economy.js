@@ -303,7 +303,7 @@
       xp: 0,
       giftLv: 1,
       talentRewardLv: 1,
-      talentMilestoneBackfillVersion: 0,
+      talentMilestoneBackfillVersion: 1,
       talents: T().freshTalents(),
     };
   }
