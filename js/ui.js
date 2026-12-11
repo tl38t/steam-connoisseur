@@ -2794,7 +2794,7 @@
        否则「领取收益」会把在线这段时间再发一遍。 */
     if (dt > 0 && dt < 60) {
       ECO.creditOnline(dt, now);
-      const auto = ECO.autoOpenOnline(dt);
+      const auto = settleJobs ? null : ECO.autoOpenOnline(dt);
       if (auto && auto.result && auto.result.packs > 0) {
         renderRecent(); renderPacks();
         if (window.SC.unbind && window.SC.unbind.play) SC.unbind.play(auto.pack, auto.result);
