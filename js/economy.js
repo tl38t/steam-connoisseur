@@ -244,11 +244,8 @@
     },
   };
 
-  /* 【自动开包是后期功能】前期玩家必须自己一个个开，先看懂「开出来的都是什么」，
-   * 否则离线一觉醒来看见图鉴凭空多几百款、钱包少一大截，只会觉得莫名其妙。
-   * 门槛与 R 包解锁点一致（8000 款）：那时候玩家已经有稳定产能、也理解了六档包的差别。 */
-  const AUTO_UNLOCK_OWNED = 8000;
-  function autoUnlocked() { return ownedCount >= AUTO_UNLOCK_OWNED; }
+  const AUTO_UNLOCK_LEVEL = 20;
+  function autoUnlocked() { return !!(state && state.talents && state.talents.autoOpen > 0); }
 
   /* ---------- 运行时状态 ---------- */
   let POOL = null, BMAPI = null, PK = null;
@@ -283,7 +280,8 @@
       poolCount: POOL ? POOL.count() : 0,
       appidHash: POOL ? POOL.appidHash() : '',
       coins: 90,               // 开局送 3 包
-      talentPoints: 0,          // 鉴赏点：由特殊/杂项里程碑奖励
+      talentPoints: 0,          // 鉴赏点：等级提升及特殊/杂项里程碑奖励
+      talentRewardLv: 1,
       exchangeDate: localDayKey(),
       exchangeAttempts: 0,
       exchangeDisplayCount: 0,
@@ -304,6 +302,7 @@
       milestoneClaimed: [],
       xp: 0,
       giftLv: 1,
+      talentRewardLv: 1,
       talents: T().freshTalents(),
     };
   }
@@ -704,6 +703,14 @@
     giftLv = nowLv;
     state.giftLv = giftLv;
     parent.giftLevels = (parent.giftLevels || 0) + (nowLv - prevLv);
+    const pointsLv = Math.max(0, nowLv - (state.talentRewardLv || 1));
+    if (pointsLv) {
+      const earned = pointsLv * 2;
+      state.talentPoints = (state.talentPoints || 0) + earned;
+      state.talentRewardLv = nowLv;
+      parent.talentPointsGained = (parent.talentPointsGained || 0) + earned;
+      touch();
+    }
     let total = 0;
     for (const id in groups) {
       if (!PK.PACKS[id]) continue;
@@ -976,9 +983,8 @@
     if (m.rewardPacks > 0) {
       state.packInventory.standard = inventoryCount('standard') + m.rewardPacks;
       specialProdCount += m.prodBonus || 0;
-    } else {
-      state.talentPoints = (state.talentPoints || 0) + m.talentPoints;
     }
+    if (m.talentPoints > 0) state.talentPoints = (state.talentPoints || 0) + m.talentPoints;
     state.milestoneClaimed = state.milestoneClaimed || [];
     state.milestoneClaimed.push(m.id);
     touch();
@@ -1357,6 +1363,7 @@
       milestoneClaimed: (state.milestoneClaimed || []).slice(),
       xp: Math.round(xp),
       giftLv,
+      talentRewardLv: Math.max(1, Math.floor(state.talentRewardLv || 1)),
       talents: T().normalizeTalents(state.talents),
     };
   }
@@ -1409,6 +1416,13 @@
     giftLv = Math.max(1, snap.giftLv || 1);
     // XP 落后于 giftLv 时（异常档）不倒退，按 giftLv 对应的门槛保底，避免礼盒重发
     if (T().levelFromXp(xp) < giftLv) xp = Math.max(xp, T().xpThreshold(giftLv));
+    const currentLevel = T().levelFromXp(xp);
+    const pointsAwardedThrough = Math.max(1, Math.min(currentLevel, Math.floor(snap.talentRewardLv || 1)));
+    if (currentLevel > pointsAwardedThrough) {
+      state.talentPoints += (currentLevel - pointsAwardedThrough) * 2;
+      touch();
+    }
+    state.talentRewardLv = currentLevel;
 
     slotCount = slotsFor(ownedCount);
     nextSlotThreshold = nextSlotAt(ownedCount);
@@ -1522,7 +1536,7 @@
   window.SC = window.SC || {};
   window.SC.eco = {
     SAVE_KEY, SAVE_VERSION, SLOT_MILESTONES, OFFLINE_BASE_H, OFFLINE_MAX_H, OFFLINE_MILESTONES, LEGEND_GRANTS,
-    AUTO_UNLOCK_OWNED, autoUnlocked, COLLECTION_MILESTONES,
+    AUTO_UNLOCK_LEVEL, autoUnlocked, COLLECTION_MILESTONES,
     setOutputDiv, outputDiv,
     attach, reset, seedStarters,
     slotsFor, nextSlotAt, offlineCapSec, offlineCapHours, levelInfo,
