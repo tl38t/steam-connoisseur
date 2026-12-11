@@ -78,8 +78,12 @@
 
   /* 天赋树统一消耗鉴赏点：每提升一级消耗 1 点；等级门槛与前置负责控制成长节奏。 */
   function geo(n) {
-    const costs = new Array(n).fill(1);
-    return { costs, total: n };
+    const costs = Array.from({ length: n }, (_, i) => 1 + 2 * Math.floor(i / 5));
+    return { costs, total: costs.reduce((sum, cost) => sum + cost, 0) };
+  }
+  function eyeGeo(n, base) {
+    const costs = Array.from({ length: n }, (_, i) => base + 2 * i);
+    return { costs, total: costs.reduce((sum, cost) => sum + cost, 0) };
   }
 
   const GROUP_RULES = [
@@ -155,7 +159,7 @@
       ['eyeSSR', '眼力：SSR', 4, 21], ['eyeUR', '眼力：UR', 5, 31],
     ];
     for (const [id, name, tier, from] of eye) {
-      g = geo(10);
+      g = eyeGeo(10, tier - 1);
       add({ id, kind: 'eye', tier, name, desc: RNAME(tier) + ' 权重 +1.5%/级 · 满级 +15%',
         levels: 10, gateFrom: from, costs: g.costs, total: g.total });
     }
