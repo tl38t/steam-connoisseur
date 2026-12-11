@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 30126)
-Total output lines: 2797
-
 /* 主界面：4 tab（开包 / 图鉴 / 展示位 / 设置），布局照 Steam 手机版。
  *
  * 【启动顺序】卡池 meta+core → attach 经济 → 读档 → 首屏渲染 → 离线结算（分帧）→ 名字/封面后台补
@@ -1405,7 +1402,16 @@ Total output lines: 2797
         '<span class="star s-' + CLS[rar] + '">' + RNAME[rar] + '</span>' +
         '<div class="bar"><div class="nm"></div><div class="p"></div></div>';
       el.querySelector('.nm').textContent = DISC.nameOf(i);
-      el.qu…126 tokens truncated…机端口
+      el.querySelector('.p').textContent = '¥' + (P.priceAt(i) / 100).toFixed(0) + ' · ' +
+        (P.priceAt(i) / 100 / 5000).toFixed(3) + ' 币/秒';
+      el.addEventListener('click', () => openDetail(i));
+      box.appendChild(el);
+      paintSlotArt(el, i);
+    }
+  }
+
+  /* ---------- 设置 ---------- */
+  /* ---------- 运行环境自检（存档能不能跨刷新，全看这一段） ----------
    * （实测见过 52347 / 58114 / 59210 / 64566 / 53xxx…），端口一变就是另一个仓：
    * 旧档还在，但读不到了 —— 表现就是「刷新永远从新档（90 币 / 5 张）开始」。
    * 这里在存档同一个 key 空间里记一个启动计数：刷新后这个数字没变大，就是换了仓。
