@@ -140,7 +140,7 @@
 
     g = { costs: [1], total: 1 };
     add({ id: 'autoOpen', kind: 'autoOpen', name: '自动开包', desc: '解锁离线自动开包',
-      levels: 1, gateFrom: 20, costs: g.costs, total: g.total });
+      levels: 1, gateFrom: 6, costs: g.costs, total: g.total });
 
     g = geo(20);
     add({ id: 'prod', kind: 'prod', name: '钞能力', desc: '币获取 +1.5%/级 · 满级 +30%',
