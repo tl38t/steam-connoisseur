@@ -1718,10 +1718,10 @@
     summaryCount.textContent = fmt(currentCount) + ' / ' + fmt(totalCount) + ' 款游戏';
     const summaryTip = document.createElement('small');
     summaryTip.textContent = milestoneGroup === 'type'
-      ? '点选进度线查看奖励并领取。100%奖励为必得包×5 + 超得包×5。'
+      ? '点选进度线查看奖励并领取。每档另得鉴赏点，为累计开包对应档位点数的 3 倍；100%奖励为必得包×5 + 超得包×5。'
       : milestoneGroup === 'rarity'
-        ? '此稀有度独立计算收集率；奖励为全图鉴对应档奖励的一半，向上取整。'
-        : '点选进度线查看奖励并领取。必得包需至少有 5 款未收集游戏才能开启。';
+        ? '此稀有度独立计算收集率；每档鉴赏点为累计开包对应档位点数的 3 倍，包奖励为全图鉴对应档的一半，向上取整。'
+        : '点选进度线查看奖励并领取。每档鉴赏点为累计开包对应档位点数的 10 倍。必得包需至少有 5 款未收集游戏才能开启。';
     summary.appendChild(summaryHead);
     summary.appendChild(summaryCount);
     summary.appendChild(summaryTip);
@@ -1768,12 +1768,14 @@
         (selected && m.id === selected.id ? ' selected' : '');
       node.dataset.milestoneSelect = m.id;
       node.dataset.milestoneKind = 'collection';
-      const packNames = Object.keys(m.rewards).map((id) => {
+      const rewardParts = Object.keys(m.rewards).map((id) => {
         const pack = PK.PACKS[id];
         return (pack ? pack.name : id) + ' ×' + m.rewards[id];
-      }).join(' + ');
-      node.title = scopeInfo.title + ' ' + m.percent + '% · ' + packNames;
-      node.setAttribute('aria-label', scopeInfo.title + ' ' + m.percent + '% 里程碑，' + packNames +
+      });
+      if (m.talentPoints) rewardParts.push('鉴赏点 ×' + m.talentPoints);
+      const rewardLabel = rewardParts.join(' + ');
+      node.title = scopeInfo.title + ' ' + m.percent + '% · ' + rewardLabel;
+      node.setAttribute('aria-label', scopeInfo.title + ' ' + m.percent + '% 里程碑，' + rewardLabel +
         (m.claimed ? '，已领取' : m.unlocked ? '，可领取' : '，未达成'));
 
       const dot = document.createElement('i');
@@ -1809,10 +1811,12 @@
 
     const reward = document.createElement('div');
     reward.className = 'ms-reward';
-    reward.textContent = '奖励：' + Object.keys(selected.rewards).map((id) => {
+    const detailRewards = Object.keys(selected.rewards).map((id) => {
       const pack = PK.PACKS[id];
       return (pack ? pack.name : id) + ' ×' + selected.rewards[id];
-    }).join(' + ');
+    });
+    if (selected.talentPoints) detailRewards.push('鉴赏点 ×' + selected.talentPoints);
+    reward.textContent = '奖励：' + detailRewards.join(' + ');
 
     const button = document.createElement('button');
     button.className = 'ms-claim';
@@ -2389,9 +2393,15 @@
     playGameSound('reward');
     renderMilestones();
     renderPacks(); renderHero(); curatorHead();
-    if (result.rewardPacks > 0) toast('标准包 ×' + result.rewardPacks + ' 已放入库存，产能永久 +1%', 3000);
-    else if (result.talentPoints) toast('获得 ' + result.talentPoints + ' 鉴赏点，可用于天赋升级', 3000);
-    else toast('里程碑奖励已放入库存包', 2600);
+    const rewardNotices = [];
+    if (result.rewardPacks > 0) rewardNotices.push('标准包 ×' + result.rewardPacks);
+    for (const id of Object.keys(result.rewards || {})) {
+      const pack = PK.PACKS[id];
+      rewardNotices.push((pack ? pack.name : id) + ' ×' + result.rewards[id]);
+    }
+    if (result.talentPoints) rewardNotices.push('鉴赏点 ×' + result.talentPoints);
+    if (result.prodBonus) rewardNotices.push('产能 +' + result.prodBonus + '%');
+    toast(rewardNotices.length ? rewardNotices.join('，') + ' 已领取' : '里程碑奖励已领取', 3000);
   });
   ECO.onTalentChange(() => { if ($('curator').classList.contains('show')) renderCurator(); });
 
