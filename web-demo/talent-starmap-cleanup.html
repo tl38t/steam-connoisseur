@@ -103,7 +103,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
     <div class="points"><small>鉴赏点</small><b id="points">124</b></div>
   </header>
   <div class="actions">
-    <div class="hint">拖动移动 · 双指/滚轮缩放 · 绿色星点可升级</div>
+    <div class="hint">自由拖动 · 双指/滚轮缩放 · 绿色星点可升级 · ↺复位</div>
     <button id="readyOnly" class="action-btn" type="button" aria-pressed="false">突出可升级</button>
   </div>
   <div class="stats"><span>可升级 <strong id="readyCount">4 项</strong></span><span>·</span><span id="modeLabel">全览星图</span></div>
@@ -249,15 +249,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   const view={zoom:1,x:0,y:0};
   let drag=null,pinch=null,dragged=false,suppressClickUntil=0;
   const MIN_ZOOM=.72,MAX_ZOOM=4.5;
-  function clampView(){
-    const r=viewport.getBoundingClientRect();
-    /* 允许将外圈节点拖到视野中心，边缘可浏览范围按星图外圈而非画布框计算。 */
-    const maxX=r.width*view.zoom*.5,maxY=r.height*view.zoom*.5;
-    view.x=Math.max(-maxX,Math.min(maxX,view.x));
-    view.y=Math.max(-maxY,Math.min(maxY,view.y));
-  }
   function applyView(){
-    clampView();
     mapEl.style.transform="translate("+view.x+"px,"+view.y+"px) scale("+view.zoom+")";
     document.getElementById("zoomValue").textContent=Math.round(view.zoom*100)+"%";
   }
