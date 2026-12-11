@@ -118,13 +118,12 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
       </svg>
       <div class="core"><span class="symbol">✦</span><b>鉴赏家</b><small>Lv 20</small></div>
       <div id="nodeLayer"></div>
+    </div>
     <div class="map-controls" aria-label="星图缩放">
       <button type="button" data-map-action="out" aria-label="缩小星图">−</button>
       <output id="zoomValue" aria-live="polite">100%</output>
       <button type="button" data-map-action="in" aria-label="放大星图">+</button>
       <button type="button" data-map-action="reset" aria-label="复位星图">↺</button>
-    </div>
-
     </div>
   </main>
   <section class="detail" aria-live="polite">
@@ -249,7 +248,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   const pointers=new Map();
   const view={zoom:1,x:0,y:0};
   let drag=null,pinch=null,dragged=false,suppressClickUntil=0;
-  const MIN_ZOOM=.72,MAX_ZOOM=3;
+  const MIN_ZOOM=.72,MAX_ZOOM=4.5;
   function clampView(){
     const r=viewport.getBoundingClientRect();
     const maxX=r.width*Math.max(.22,(view.zoom-1)/2)+2,maxY=r.height*Math.max(.22,(view.zoom-1)/2)+2;
@@ -325,7 +324,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
     const button=e.target.closest("[data-map-action]");if(!button)return;
     if(button.dataset.mapAction==="reset"){view.zoom=1;view.x=0;view.y=0;applyView();return}
     const r=viewport.getBoundingClientRect();
-    zoomAt(view.zoom*(button.dataset.mapAction==="in"?1.25:.8),r.left+r.width/2,r.top+r.height/2);
+    zoomAt(view.zoom*(button.dataset.mapAction==="in"?1.35:.74),r.left+r.width/2,r.top+r.height/2);
   });
   window.addEventListener("resize",applyView);
 
