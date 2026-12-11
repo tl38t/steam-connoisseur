@@ -103,7 +103,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
     <div class="points"><small>鉴赏点</small><b id="points">124</b></div>
   </header>
   <div class="actions">
-    <div class="hint">点亮的绿色星点可以升级 · 点击任意节点查看详情</div>
+    <div class="hint">拖动移动 · 双指/滚轮缩放 · 绿色星点可升级</div>
     <button id="readyOnly" class="action-btn" type="button" aria-pressed="false">突出可升级</button>
   </div>
   <div class="stats"><span>可升级 <strong id="readyCount">4 项</strong></span><span>·</span><span id="modeLabel">全览星图</span></div>
@@ -252,10 +252,9 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   const MIN_ZOOM=.72,MAX_ZOOM=3;
   function clampView(){
     const r=viewport.getBoundingClientRect();
-    const maxX=r.width*(view.zoom-1)/2+2,maxY=r.height*(view.zoom-1)/2+2;
+    const maxX=r.width*Math.max(.22,(view.zoom-1)/2)+2,maxY=r.height*Math.max(.22,(view.zoom-1)/2)+2;
     view.x=Math.max(-maxX,Math.min(maxX,view.x));
     view.y=Math.max(-maxY,Math.min(maxY,view.y));
-    if(view.zoom<=1){view.x=0;view.y=0}
   }
   function applyView(){
     clampView();
@@ -299,7 +298,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
       dragged=true;applyView();
     }else if(pointers.size===1&&drag){
       const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY;
-      if(Math.hypot(dx,dy)>6)dragged=true;
+      if(Math.hypot(dx,dy)>6){dragged=true;if(!viewport.hasPointerCapture(e.pointerId))viewport.setPointerCapture(e.pointerId)}
       if(dragged){view.x=drag.baseX+dx;view.y=drag.baseY+dy;applyView()}
     }
   },{passive:true});
