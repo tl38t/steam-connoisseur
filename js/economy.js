@@ -1117,7 +1117,14 @@
     }
     onlineAutoElapsed = Math.min(autoCdSec(), onlineAutoElapsed + dtSec);
     if (onlineAutoElapsed < autoCdSec() || state.coins < PK.priceOf(pack)) return null;
-    const result = openBatch(pack, 1);
+    let result = openBatch(pack, 1);
+    if (result.exhausted && result.packs === 0 && pack.id !== 'standard') {
+      const std = PK.PACKS.standard;
+      if (std && PK.remaining(std) > 0) {
+        pack = std;
+        result = openBatch(pack, 1);
+      }
+    }
     if (result.packs > 0) {
       onlineAutoElapsed = Math.max(0, onlineAutoElapsed - autoCdSec());
       return { pack, result };
