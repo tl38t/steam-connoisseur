@@ -1527,13 +1527,20 @@
   }
 
   /* ---------- tab 切换 ---------- */
+  function renderExchange() {
+    const s = ECO.exchangeStatus();
+    $('exchangeUsage').textContent = '今日已输入 ' + s.used + ' / ' + s.limit + ' 次 · 还可输入 ' + s.remaining + ' 次';
+    $('exchangeRedeem').disabled = s.remaining <= 0;
+  }
+
   function switchTab(name) {
-    const pages = { open: 'pg-open', col: 'pg-col', slot: 'pg-slot', set: 'pg-set' };
+    const pages = { open: 'pg-open', col: 'pg-col', slot: 'pg-slot', exchange: 'pg-exchange', set: 'pg-set' };
     for (const k in pages) $('pg-' + (k === 'open' ? 'open' : k)).classList.toggle('on', k === name);
     for (const b of $('tabbar').children) b.classList.toggle('on', b.dataset.tab === name);
     content.scrollTop = 0;
     if (name === 'col') { renderRarBar(); renderCollect(true); }
     if (name === 'slot') renderSlots();
+    if (name === 'exchange') renderExchange();
     if (name === 'set') renderSet();
     /* 换页后可见区域全变了：图鉴 / 最近获得的封面层要重算（隐藏页的格子会被顺手撤图） */
     queueRefreshCovers();
@@ -2511,6 +2518,7 @@
     const cells = $('dstats').children;
     if (cells.length % 2 === 1) cells[cells.length - 1].classList.add('wide');
     $('dappid').textContent = 'AppID ' + P.appidAt(i);
+    $('dcodeText').textContent = '固定交换码 · ' + P.exchangeCodeAt(i);
 
     setHeroCover(i);
     DISC.paintSoloDisc($('ddiscCv'), i, 88, true);
@@ -2665,6 +2673,51 @@
     }
   });
 
+  $('dcodeBtn').addEventListener('click', async () => {
+    if (detailIdx < 0) return;
+    const code = P.exchangeCodeAt(detailIdx);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = code; tmp.style.position = 'fixed'; tmp.style.opacity = '0';
+        document.body.appendChild(tmp); tmp.select();
+        const copied = document.execCommand('copy');
+        tmp.remove();
+        if (!copied) throw new Error('copy unavailable');
+      }
+      toast('交换码已复制：' + code);
+    } catch (_) {
+      toast('交换码：' + code + '（请长按复制）', 4500);
+    }
+  });
+
+  $('exchangeInput').addEventListener('input', () => {
+    $('exchangeInput').value = $('exchangeInput').value.replace(/\D/g, '').slice(0, 11);
+    $('exchangeMessage').textContent = '';
+  });
+  $('exchangeRedeem').addEventListener('click', () => {
+    const input = $('exchangeInput');
+    const result = ECO.redeemExchangeCode(input.value);
+    renderExchange();
+    if (!result.ok) {
+      const messages = {
+        limit: '今天的 10 次输入机会已用完。',
+        invalid: '交换码无效，请检查后再试。',
+        owned: '这款游戏已经在你的图鉴里了。',
+      };
+      $('exchangeMessage').textContent = messages[result.reason] || '兑换失败。';
+      return;
+    }
+    const name = P.nameAt(result.index) || '新游戏';
+    input.value = '';
+    $('exchangeMessage').textContent = '兑换成功：' + name + '，已加入图鉴。';
+    renderAll(true);
+    switchTab('col');
+    openDetail(result.index);
+  });
+
   $('dclose').addEventListener('click', closeDetail);
   $('dpkCancel').addEventListener('click', () => $('dpick').classList.remove('show'));
   document.addEventListener('keydown', (e) => {
@@ -2770,7 +2823,7 @@
 
       /* #col / #slot / #set 直接落在对应 tab（调试与深链用） */
       const h = (location.hash || '').replace('#', '');
-      if (h && ['col', 'slot', 'set'].indexOf(h) >= 0) switchTab(h);
+      if (h && ['col', 'slot', 'exchange', 'set'].indexOf(h) >= 0) switchTab(h);
 
       if (!namesLoadPromise) namesLoadPromise = P.loadNames().then(() => true, () => false);
       namesLoadPromise.then((loaded) => {

@@ -136,6 +136,21 @@ body{
 .tabbar svg{width:20px;height:20px}
 .tabbar svg path,.tabbar svg rect,.tabbar svg circle{fill:#a8b9c9}
 .tabbar button.on svg path,.tabbar button.on svg rect,.tabbar button.on svg circle{fill:#66c0f4}
+.tabbar button{flex:1 1 0;width:auto;min-width:0}
+.exchange-wrap{padding:8px 12px 24px}
+.exchange-card{padding:16px;border:1px solid rgba(102,192,244,.18);border-radius:10px;background:linear-gradient(145deg,#182838,#111b25)}
+.exchange-card p{margin:0 0 14px;color:#8da2b5;font-size:11px;line-height:1.7}
+.exchange-card label{display:block;margin-bottom:6px;color:#a8b9c9;font-size:11px}
+.exchange-card input{box-sizing:border-box;width:100%;height:46px;padding:0 12px;border:1px solid #2e4055;border-radius:7px;background:#0d151e;color:#e8f1f8;font:700 19px/1 "Segoe UI",sans-serif;letter-spacing:2px;text-align:center;outline:none}
+.exchange-card input:focus{border-color:#66c0f4}
+.exchange-card button{width:100%;margin-top:10px;padding:11px;border:0;border-radius:7px;background:#66c0f4;color:#0c1822;font:700 13px/1 "Segoe UI","Microsoft YaHei",sans-serif}
+.exchange-card button:disabled{opacity:.45}
+.exchange-usage{margin-top:12px;color:#72879a;font-size:10.5px;text-align:center}
+.exchange-message{min-height:18px;margin-top:10px;color:#b7d8ec;font-size:11px;line-height:1.5;text-align:center}
+.exchange-code{margin-top:8px;color:#7790a4;font:600 10.5px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.7px;text-align:center}
+.dact{display:flex;gap:8px}
+.dact .dbtn{flex:1;min-width:0}
+
 .colbar{padding:6px 12px 8px}
 .colbar .row{display:flex;gap:6px;align-items:center;margin-bottom:8px}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;flex:1 1 auto;min-width:0;cursor:grab}
@@ -698,6 +713,20 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
       <div class="room-note">试玩展收益按展位总价 ÷ 5000 计算币/秒。展位按卡价从高到低排列，空位排在最后；加入更贵的游戏会自动替换最低价展位。</div>
     </div>
 
+    <div class="page" id="pg-exchange">
+      <div class="sect"><h2>游戏交换码</h2></div>
+      <div class="exchange-wrap">
+        <div class="exchange-card">
+          <p>每款游戏都有固定的 11 位交换码。打开游戏详情可复制并分享；输入有效码可将对应游戏加入图鉴。每天最多输入 10 次。</p>
+          <label for="exchangeInput">输入交换码</label>
+          <input id="exchangeInput" type="text" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="00000000000">
+          <button id="exchangeRedeem" type="button">兑换游戏</button>
+          <div class="exchange-usage" id="exchangeUsage">今日已输入 0 / 10 次</div>
+          <div class="exchange-message" id="exchangeMessage" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="page" id="pg-set">
       <div class="sect"><h2>设置</h2></div>
       <div class="setrow">
@@ -740,6 +769,10 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
     <button data-tab="slot">
       <svg viewBox="0 0 24 24"><rect x="2.8" y="6" width="13.8" height="12" rx="2.1"/><path d="M17.8 9.5L21.2 7.5V16.5L17.8 14.5Z"/></svg>
       <span>试玩展</span>
+    </button>
+    <button data-tab="exchange">
+      <svg viewBox="0 0 24 24"><path d="M7.5 4.5h9a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3Zm1 4v7m3-7v7m3-7v7"/></svg>
+      <span>交换码</span>
     </button>
     <button data-tab="set">
       <svg viewBox="0 0 24 24"><rect x="3.5" y="5.8" width="17" height="1.9" rx=".9"/><rect x="3.5" y="11.1" width="17" height="1.9" rx=".9"/><rect x="3.5" y="16.4" width="17" height="1.9" rx=".9"/></svg>
@@ -864,7 +897,9 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
         <div class="dstats" id="dstats"></div>
         <div class="dact">
           <button class="dbtn primary" id="dactBtn">放入展示位</button>
+          <button class="dbtn" id="dcodeBtn" type="button">复制交换码</button>
         </div>
+        <div class="exchange-code" id="dcodeText"></div>
         <div class="dhint" id="dhint"></div>
         <div class="dappid" id="dappid"></div>
       </div>
@@ -933,15 +968,15 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 <script src="data/cn_bit.js?v=curator-map"></script>
 <script src="data/pack_runtime.js?v=curator-map"></script>
 <script src="data/special_milestones.js?v=special-82"></script>
-<script src="js/pool.js?v=curator-map"></script>
+<script src="js/pool.js?v=exchange-1"></script>
 <script src="js/bitmap.js?v=curator-map"></script>
 <script src="js/packs.js?v=curator-map"></script>
 <script src="js/talents.js?v=curator-map"></script>
-<script src="js/economy.js?v=special-82"></script>
+<script src="js/economy.js?v=exchange-1"></script>
 <script src="js/save.js?v=curator-map"></script>
 <script src="js/disc.js?v=curator-map"></script>
 <script src="js/starmap.js?v=curator-map"></script>
-<script src="js/ui.js?v=studio-1999-fix1"></script>
+<script src="js/ui.js?v=exchange-1"></script>
 <script src="js/unbind.js?v=collection-brand"></script>
 </body>
 </html>

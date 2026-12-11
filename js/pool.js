@@ -47,6 +47,22 @@
   const REL_MAX = 4102444800;   // 2100-01-01
   const PRICE_CAP = 64800;      // ¥648 封顶，防钓鱼价炸产能
 
+  /* 每张卡的固定 11 位交换码。仿射置换把 AppID 一一映射到 10^11 个代码，
+   * 单个目标码的盲猜概率为 1 / 100,000,000,000；可逆映射避免保存 17 万条码表。 */
+  const EXCHANGE_MOD = 100000000000n;
+  const EXCHANGE_A = 73928473721n; // 与 10^11 互质
+  const EXCHANGE_B = 49136092113n;
+  function modInverse(a, m) {
+    let r0 = a, r1 = m, s0 = 1n, s1 = 0n;
+    while (r1 !== 0n) {
+      const q = r0 / r1;
+      [r0, r1] = [r1, r0 - q * r1];
+      [s0, s1] = [s1, s0 - q * s1];
+    }
+    return ((s0 % m) + m) % m;
+  }
+  const EXCHANGE_A_INV = modInverse(EXCHANGE_A, EXCHANGE_MOD);
+
   /* 价格档阈值（分），用于「价格升档」 */
   const PRICE_TIER = [6000, 12000, 25000, 50000]; // R / SR / SSR / UR 的下限
 
@@ -135,6 +151,22 @@
   }
 
   /* appid → 下标：二分（appid 严格升序，构建时断言） */
+  function exchangeCodeAt(i) {
+    if (!st.ready || i < 0 || i >= st.N) return null;
+    const id = BigInt(st.cols.appid[i]);
+    return ((id * EXCHANGE_A + EXCHANGE_B) % EXCHANGE_MOD)
+      .toString().padStart(11, '0');
+  }
+  function idxFromExchangeCode(code) {
+    const s = String(code == null ? '' : code).trim();
+    if (!/^\d{11}$/.test(s)) return -1;
+    const value = BigInt(s);
+    const delta = (value - EXCHANGE_B + EXCHANGE_MOD) % EXCHANGE_MOD;
+    const id = (delta * EXCHANGE_A_INV) % EXCHANGE_MOD;
+    if (id > BigInt(Number.MAX_SAFE_INTEGER)) return -1;
+    return idxOfAppid(Number(id));
+  }
+
   function idxOfAppid(id) {
     if (!st.ready) return -1;
     const a = st.cols.appid;
@@ -397,7 +429,7 @@
     appidAt, relAt, posAt, negAt, reviewAt, priceAt, priceYuan, discountAt,
     tierAt, flagsAt, ownersAt, ownersLabelAt, reviewRatioAt, rarityAt, rarityNameAt, tierName,
     isToll, yearAt, hasImgAt, imgAt, imgUrlAt, coverUrlAt,
-    nameAt, idxOfAppid, appidHash, stats, rarityOfRaw,
+    nameAt, idxOfAppid, exchangeCodeAt, idxFromExchangeCode, appidHash, stats, rarityOfRaw,
   };
 
   window.SC = window.SC || {};

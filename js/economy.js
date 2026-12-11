@@ -284,6 +284,8 @@
       appidHash: POOL ? POOL.appidHash() : '',
       coins: 90,               // 开局送 3 包
       talentPoints: 0,          // 鉴赏点：由特殊/杂项里程碑奖励
+      exchangeDate: localDayKey(),
+      exchangeAttempts: 0,
       last: Date.now(),
       placed: [],
       recent: [],
@@ -1245,6 +1247,49 @@
     return true;
   }
 
+  /* ---------- 固定游戏交换码 ---------- */
+  const EXCHANGE_DAILY_LIMIT = 10;
+  function localDayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+      '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function exchangeStatus() {
+    const today = localDayKey();
+    if (state.exchangeDate !== today) {
+      state.exchangeDate = today;
+      state.exchangeAttempts = 0;
+      touch();
+    }
+    const used = Math.max(0, Math.floor(state.exchangeAttempts || 0));
+    return { used, remaining: Math.max(0, EXCHANGE_DAILY_LIMIT - used), limit: EXCHANGE_DAILY_LIMIT };
+  }
+  function redeemExchangeCode(code) {
+    let status = exchangeStatus();
+    if (status.remaining <= 0) return { ok: false, reason: 'limit', remaining: 0 };
+    state.exchangeAttempts = status.used + 1;
+    touch();
+    status = exchangeStatus();
+    const i = POOL.idxFromExchangeCode(code);
+    if (i < 0) return { ok: false, reason: 'invalid', remaining: status.remaining };
+    if (BMAPI.has(owned, i)) return { ok: false, reason: 'owned', index: i, remaining: status.remaining };
+
+    const r = POOL.rarityAt(i);
+    BMAPI.set(owned, i);
+    ownedCount++;
+    rarityCnt[r]++;
+    if (r > bestRarity) bestRarity = r;
+    if (r > (state.stats.best || 0)) state.stats.best = r;
+    state.stats.cards++;
+    xp += xpWeightOf(r);
+    onNewCard(i);
+    growSlotsIfNeeded();
+    grantLegend();
+    if (giftLv < T().levelFromXp(xp)) grantLevelGifts({});
+    touch();
+    return { ok: true, index: i, remaining: status.remaining };
+  }
+
   /* ---------- 快照 / 恢复（存档格式由 save.js 管） ---------- */
   function snapshot() {
     state.placed = placed;
@@ -1255,6 +1300,8 @@
       poolCount: state.poolCount,
       appidHash: state.appidHash,
       coins: Math.round(state.coins * 100) / 100,
+      exchangeDate: state.exchangeDate || '',
+      exchangeAttempts: Math.max(0, Math.floor(state.exchangeAttempts || 0)),
       talentPoints: Math.max(0, Math.floor(state.talentPoints || 0)),
       last: state.last,
       owned: owned,                    // Uint8Array，save.js 转 base64
@@ -1293,6 +1340,8 @@
     for (let t = 5; t >= 0; t--) if (rarityCnt[t] > 0) { bestRarity = t; break; }
 
     state.coins = snap.coins || 0;
+    state.exchangeDate = typeof snap.exchangeDate === 'string' ? snap.exchangeDate : '';
+    state.exchangeAttempts = Math.max(0, Math.floor(snap.exchangeAttempts || 0));
     state.talentPoints = Math.max(0, Math.floor(snap.talentPoints || 0));
     state.last = snap.last || Date.now();
     state.poolCount = snap.poolCount;
@@ -1441,6 +1490,7 @@
     placeCard, removeSlot, slotPriceAt,
     openBatch, openStockPack, openUntilBroke, optimizeSlots, growSlotsIfNeeded,
     inventoryCount, packInventory, pendingGiftCounts, claimLevelGifts,
+    exchangeStatus, redeemExchangeCode,
     collectionMilestones, claimCollectionMilestone,
     specialMilestones, claimSpecialMilestone, miscMilestones, claimMiscMilestone,
     settleOffline, settleOfflineAuto, creditOnline,
