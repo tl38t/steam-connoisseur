@@ -134,9 +134,13 @@
 
   function buildFixed() {
     let g;
-    g = geo(10);
-    add({ id: 'display', kind: 'display', name: '展示位', desc: '展示位 +1 格/级 · 满级 +10 格',
-      levels: 10, gateFrom: 1, costs: g.costs, total: g.total });
+    g = { costs: [1, 4, 16, 64, 256], total: 341 };
+    add({ id: 'display', kind: 'display', name: '展示位', desc: '展示位 +1 格/级 · 满级 +5 格',
+      levels: 5, gateFrom: 1, costs: g.costs, total: g.total });
+
+    g = { costs: [1], total: 1 };
+    add({ id: 'autoOpen', kind: 'autoOpen', name: '自动开包', desc: '解锁离线自动开包',
+      levels: 1, gateFrom: 20, costs: g.costs, total: g.total });
 
     g = geo(20);
     add({ id: 'prod', kind: 'prod', name: '钞能力', desc: '币获取 +1.5%/级 · 满级 +30%',
@@ -208,6 +212,9 @@
       ({ parent: parentId, need } = b);
     } else if (b.kind === 'bargain' && GROUP_OF[b.packId]) {
       parentId = 'g:' + GROUP_OF[b.packId];
+      need = 1;
+    } else if (b.kind === 'cd') {
+      parentId = 'autoOpen';
       need = 1;
     } else if (b.kind === 'eye') {
       const index = EYE_CHAIN.indexOf(b.id);
