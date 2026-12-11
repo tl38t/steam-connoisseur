@@ -991,7 +991,7 @@
     touch();
     return {
       ok: true,
-      talentPoints: m.rewardPacks > 0 ? 0 : m.talentPoints,
+      talentPoints: m.talentPoints || 0,
       rewardPacks: m.rewardPacks || 0,
       prodBonus: m.prodBonus || 0,
     };
