@@ -74,6 +74,18 @@ body{
 .hero-n b{color:var(--blue);font-weight:700;font-variant-numeric:tabular-nums}
 .hero-cta{position:absolute;right:14px;bottom:14px;z-index:2;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#4b8fc4,#2a6b9e);color:#fff;font:700 12px/1 "Segoe UI",sans-serif;letter-spacing:.6px;padding:9px 18px;border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.22)}
 .hero-cta.spent{background:#22303f;color:#7d8fa0;box-shadow:none}
+.auto-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 10px 16px;padding:12px 13px;border:1px solid rgba(102,192,244,.18);border-radius:6px;background:linear-gradient(110deg,#172535,#111b27)}
+.auto-copy{display:grid;gap:3px;min-width:0}
+.auto-copy b{font:700 13px/1.35 "Segoe UI","Microsoft YaHei",sans-serif;color:#e8f0f7}
+.auto-copy span{font:11px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;color:#93a7b8}
+.auto-copy small{font:11px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;color:#62c997;font-variant-numeric:tabular-nums}
+.auto-toggle{flex:0 0 auto;min-width:84px;display:flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #344658;border-radius:18px;background:#202d3a;color:#9cacba;font:700 11px/1 "Segoe UI","Microsoft YaHei",sans-serif}
+.auto-toggle i{width:24px;height:14px;border-radius:8px;background:#4b5966;position:relative;transition:background .16s}
+.auto-toggle i::after{content:'';position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#d4dee7;transition:transform .16s}
+.auto-toggle[aria-checked="true"]{border-color:rgba(80,193,139,.45);color:#9ce1bd;background:#162a27}
+.auto-toggle[aria-checked="true"] i{background:#32a976}
+.auto-toggle[aria-checked="true"] i::after{transform:translateX(10px);background:#fff}
+.auto-toggle:disabled{opacity:.5}
 .studio-note{display:grid;gap:4px;margin:12px 12px 0;padding:9px 10px;background:#1a2531;border:1px solid #3c4650;border-left:3px solid #d6ad70;border-radius:4px}
 .studio-note strong{font:700 11px/1.35 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.6px;color:#edce9f}
 .studio-note span{font-size:11px;line-height:1.55;color:#aab8c5}
@@ -681,6 +693,16 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
         </div>
         <div class="hero-cta" id="cta">开启一包</div>
       </div>
+      <div class="auto-panel">
+        <div class="auto-copy">
+          <b>自动开包</b>
+          <span id="autoState">鉴赏等级 20 解锁</span>
+          <small id="autoCountdown">在线倒计时 —</small>
+        </div>
+        <button class="auto-toggle" id="autoToggle" type="button" role="switch" aria-checked="true" aria-label="启停在线与离线自动开包">
+          <i aria-hidden="true"></i><span id="autoToggleText">开启</span>
+        </button>
+      </div>
 
       <div class="sect"><h2>更多资料包</h2></div>
       <div class="hscroll" id="packs"></div>
@@ -730,7 +752,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
     <div class="page" id="pg-set">
       <div class="sect"><h2>设置</h2></div>
       <div class="setrow">
-        <div class="lab">离线结算用哪个包<s id="autoPackTip">手选。定向包抽干后会回落标准包。</s></div>
+        <div class="lab">自动开包包型<s id="autoPackTip">手选。定向包抽干后会回落标准包。</s></div>
         <select id="autoPack"></select>
       </div>
       <div class="setrow">
