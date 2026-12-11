@@ -56,6 +56,8 @@ body{
 .navrow .k{font-family:inherit;font-weight:700;font-size:13px;line-height:1;color:#c7d5e0;letter-spacing:.2px;white-space:nowrap}
 .navrow .v{font-family:inherit;font-weight:700;font-size:13px;line-height:1;color:#66c0f4;font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap}
 .navrow .v b{font:inherit;color:inherit}
+.navrow .points-v{display:inline-flex;align-items:baseline;gap:3px;margin-left:3px;color:#a4d007;font:700 9px/1 "Motiva Sans","Segoe UI","Microsoft YaHei",sans-serif;white-space:nowrap}
+.navrow .points-v b{font-size:12px;font-variant-numeric:tabular-nums}
 .navrow .s{font-family:inherit;font-weight:400;font-size:9.5px;line-height:1;color:#5b6f83;font-variant-numeric:tabular-nums;padding-left:1px;white-space:nowrap}
 .navrow .lvbar{width:46px;height:2px;background:#26343f;border-radius:1px;overflow:hidden;display:block;margin-top:2px}
 .navrow .lvbar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#4b8fc4,#8fd0ff);border-radius:1px;text-decoration:none;transition:width .25s}
@@ -141,10 +143,12 @@ body{
 .empty{padding:26px 20px 34px;text-align:center;color:#5d6f81;font-size:12.5px;line-height:1.7}
 .empty b{display:block;color:#8398ab;font-size:13px;margin-bottom:4px;font-weight:600}
 .tabbar{flex:0 0 54px;display:flex;align-items:center;justify-content:space-around;background:#101822;border-top:1px solid rgba(255,255,255,.055);padding:0 6px}
-.tabbar button{background:none;border:0;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;width:60px;height:44px;opacity:.62;transition:opacity .15s;flex-direction:column;gap:2px}
+.tabbar button{position:relative;background:none;border:0;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;width:60px;height:44px;opacity:.62;transition:opacity .15s;flex-direction:column;gap:2px}
 .tabbar button span{font-size:9px;color:#a8b9c9;letter-spacing:.3px}
 .tabbar button.on{opacity:1}
 .tabbar button.on span{color:#66c0f4}
+.talent-dot{position:absolute;top:6px;left:calc(50% + 5px);width:8px;height:8px;border-radius:50%;background:#a4d007;box-shadow:0 0 0 2px #101822}
+.talent-dot[hidden]{display:none}
 .tabbar svg{width:20px;height:20px}
 .tabbar svg path,.tabbar svg rect,.tabbar svg circle{fill:#a8b9c9}
 .tabbar button.on svg path,.tabbar button.on svg rect,.tabbar button.on svg circle{fill:#66c0f4}
@@ -671,7 +675,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
       <span class="lvbar"><u id="lvFill"></u></span>
     </button>
     <button id="navWallet">
-      <span class="row"><span class="k">钱包</span><span class="v">(&yen;&nbsp;<b id="coins">0.00</b>)</span></span>
+      <span class="row"><span class="k">钱包</span><span class="v">(&yen;&nbsp;<b id="coins">0.00</b>)</span><span class="points-v">鉴赏点 <b id="talentPointsTop">0</b></span></span>
       <span class="s" id="cps">+0.000 币/秒</span>
     </button>
   </div>
@@ -784,8 +788,9 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
       <svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="1.6"/><path d="M7 8.8 H17 M7 12.3 H17 M7 15.8 H13" style="fill:none" stroke="#101822" stroke-width="1.7"/></svg>
       <span>图鉴</span>
     </button>
-    <button data-tab="curator">
+    <button data-tab="curator" aria-label="鉴赏家">
       <svg viewBox="0 0 24 24"><path d="M12 2.8 L14.66 8.2 L20.6 9.05 L16.3 13.24 L17.32 19.15 L12 16.35 L6.68 19.15 L7.7 13.24 L3.4 9.05 L9.34 8.2 Z"/></svg>
+      <i class="talent-dot" id="talentPointDot" hidden aria-hidden="true"></i>
       <span>鉴赏家</span>
     </button>
     <button data-tab="slot">
