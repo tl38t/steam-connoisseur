@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>游戏收藏大亨</title>
+<title>回到1999做游戏</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%}
@@ -74,6 +74,9 @@ body{
 .hero-n b{color:var(--blue);font-weight:700;font-variant-numeric:tabular-nums}
 .hero-cta{position:absolute;right:14px;bottom:14px;z-index:2;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#4b8fc4,#2a6b9e);color:#fff;font:700 12px/1 "Segoe UI",sans-serif;letter-spacing:.6px;padding:9px 18px;border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.22)}
 .hero-cta.spent{background:#22303f;color:#7d8fa0;box-shadow:none}
+.studio-note{display:grid;gap:4px;margin:12px 12px 0;padding:9px 10px;background:#1a2531;border:1px solid #3c4650;border-left:3px solid #d6ad70;border-radius:4px}
+.studio-note strong{font:700 11px/1.35 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.6px;color:#edce9f}
+.studio-note span{font-size:11px;line-height:1.55;color:#aab8c5}
 .sect{display:flex;align-items:center;justify-content:space-between;padding:13px 12px 8px}
 .sect h2{margin:0;font:600 16px/1.2 "Segoe UI","Microsoft YaHei",sans-serif;color:#fff;letter-spacing:.2px}
 .sect .act{font-size:11.5px;color:#7f95aa;background:none;border:0;padding:0;cursor:pointer;font-family:inherit}
@@ -621,7 +624,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
   <div class="topbar">
     <div class="brand">
       <i class="brand-disc" aria-hidden="true"></i>
-      <span>游戏收藏大亨</span>
+      <span>回到1999做游戏</span>
     </div>
     <div class="searchbox">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -649,7 +652,11 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
   <div class="content" id="content">
 
     <div class="page on" id="pg-open">
-      <div class="sect"><h2>精选和推荐</h2></div>
+      <div class="studio-note">
+        <strong>1999 · 工作室日志</strong>
+        <span>旧电脑收到了一批来自未来的游戏档案。先从整理第一批资料开始。</span>
+      </div>
+      <div class="sect"><h2>资料包</h2></div>
       <div class="hero" id="hero">
         <canvas id="heroPack"></canvas>
         <div class="hero-txt">
@@ -660,11 +667,11 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
         <div class="hero-cta" id="cta">开启一包</div>
       </div>
 
-      <div class="sect"><h2>折扣与活动</h2></div>
+      <div class="sect"><h2>更多资料包</h2></div>
       <div class="hscroll" id="packs"></div>
       <div class="pager" id="pager"><span class="track"><b></b></span></div>
 
-      <div class="sect"><h2>最近获得</h2><button class="act" id="recentAll">查看图鉴</button></div>
+      <div class="sect"><h2>最近归档</h2><button class="act" id="recentAll">查看图鉴</button></div>
       <div class="grid" id="recent"></div>
     </div>
 
@@ -682,13 +689,13 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
     <div class="page" id="pg-slot">
       <div class="live-room">
         <div class="live-room-main">
-          <span class="live-pill"><i></i>LIVE</span>
-          <div class="live-room-copy"><h2>鉴赏家直播室</h2><small>正在播出你的精选收藏</small></div>
+          <span class="live-pill"><i></i>试玩中</span>
+          <div class="live-room-copy"><h2>工作室试玩展</h2><small>把收藏摆上展位，持续赚取工作室经费。</small></div>
         </div>
         <span class="live-room-stat" id="slotCap">—</span>
       </div>
       <div class="slotgrid" id="slots"></div>
-      <div class="room-note">直播间收益按展位总价 ÷ 5000 计算币/秒。展位按卡价从高到低排列，空位排在最后；加入更贵的游戏会自动替换最低价展位。</div>
+      <div class="room-note">试玩展收益按展位总价 ÷ 5000 计算币/秒。展位按卡价从高到低排列，空位排在最后；加入更贵的游戏会自动替换最低价展位。</div>
     </div>
 
     <div class="page" id="pg-set">
@@ -720,7 +727,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
   <div class="tabbar" id="tabbar">
     <button class="on" data-tab="open">
       <svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.6" transform="rotate(45 12 12)"/></svg>
-      <span>开包</span>
+      <span>工作台</span>
     </button>
     <button data-tab="col">
       <svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="1.6"/><path d="M7 8.8 H17 M7 12.3 H17 M7 15.8 H13" style="fill:none" stroke="#101822" stroke-width="1.7"/></svg>
@@ -732,7 +739,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
     </button>
     <button data-tab="slot">
       <svg viewBox="0 0 24 24"><rect x="2.8" y="6" width="13.8" height="12" rx="2.1"/><path d="M17.8 9.5L21.2 7.5V16.5L17.8 14.5Z"/></svg>
-      <span>直播室</span>
+      <span>试玩展</span>
     </button>
     <button data-tab="set">
       <svg viewBox="0 0 24 24"><rect x="3.5" y="5.8" width="17" height="1.9" rx=".9"/><rect x="3.5" y="11.1" width="17" height="1.9" rx=".9"/><rect x="3.5" y="16.4" width="17" height="1.9" rx=".9"/></svg>
@@ -934,7 +941,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 <script src="js/save.js?v=curator-map"></script>
 <script src="js/disc.js?v=curator-map"></script>
 <script src="js/starmap.js?v=curator-map"></script>
-<script src="js/ui.js?v=special-82"></script>
+<script src="js/ui.js?v=studio-1999"></script>
 <script src="js/unbind.js?v=collection-brand"></script>
 </body>
 </html>
