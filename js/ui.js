@@ -901,7 +901,12 @@
 
   function showReport(s) {
     const p = PK.PACKS[s.packId];
-    const meta = ['离线 ' + (s.capped / 3600).toFixed(1) + ' 小时'];
+    const durationLabel = s.capped < 60
+      ? Math.round(s.capped) + ' 秒'
+      : s.capped < 3600
+        ? (s.capped / 60).toFixed(1) + ' 分钟'
+        : (s.capped / 3600).toFixed(1) + ' 小时';
+    const meta = ['离线 ' + durationLabel];
     if (s.giftLevels) meta.push('鉴赏家升级 ×' + s.giftLevels + ' · 礼盒 ' + (s.giftPacks || 0) + ' 包待领取');
     if (s.talentPointsGained) meta.push('升级获得鉴赏点 ×' + fmt(s.talentPointsGained));
     if (s.legendGained) meta.push('收藏里程碑：名人包 ×' + s.legendGained + ' 已放入库存');
