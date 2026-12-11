@@ -1393,7 +1393,7 @@ Total output lines: 2797
       if (i == null) {
         const d = document.createElement('div');
         d.className = 'slot empty';
-        d.textContent = '空位 · 等待开播';
+        d.textContent = '空位 · 等待上架';
         box.appendChild(d);
         continue;
       }
@@ -1401,7 +1401,7 @@ Total output lines: 2797
       const el = document.createElement('div');
       el.className = 'slot';
       el.innerHTML = '<div class="art"><img class="cov" alt="" decoding="async">' +
-        '<canvas class="minidisc"></canvas><span class="slot-live" aria-label="直播中"><i aria-hidden="true"></i><b>LIVE</b></span></div>' +
+        '<canvas class="minidisc"></canvas><span class="slot-live" aria-label="试玩中"><i aria-hidden="true"></i><b>试玩</b></span></div>' +
         '<span class="star s-' + CLS[rar] + '">' + RNAME[rar] + '</span>' +
         '<div class="bar"><div class="nm"></div><div class="p"></div></div>';
       el.querySelector('.nm').textContent = DISC.nameOf(i);
