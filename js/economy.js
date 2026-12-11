@@ -246,6 +246,20 @@
 
   const AUTO_UNLOCK_LEVEL = 20;
   function autoUnlocked() { return !!(state && state.talents && state.talents.autoOpen > 0); }
+  function autoEnabled() { return !!state && state.autoEnabled !== false; }
+  function autoOpenCountdown() {
+    return autoUnlocked() && autoEnabled() ? Math.max(0, Math.ceil(autoCdSec() - onlineAutoElapsed)) : null;
+  }
+  function setAutoEnabled(enabled) {
+    if (!autoUnlocked()) return false;
+    const value = !!enabled;
+    if (state.autoEnabled !== value) {
+      state.autoEnabled = value;
+      onlineAutoElapsed = 0;
+      touch();
+    }
+    return value;
+  }
 
   /* ---------- 运行时状态 ---------- */
   let POOL = null, BMAPI = null, PK = null;
@@ -298,7 +312,8 @@
       pendingGifts: {},            // 等待领取的等级礼盒
       giftSystemVersion: 1,
       seenPacks: ['standard'],
-      autoPack: 'standard',    // 离线自动开这个包；null = 不自动
+      autoPack: 'standard',    // 在线与离线自动开这个包
+      autoEnabled: true,        // 旧档默认保持原有自动开包行为
       legendLeft: 0,
       legendClaimed: [],
       milestoneClaimed: [],
@@ -1105,7 +1120,7 @@
 
   /* 在线自动开包：与离线共用所选包与手速冷却；每次冷却开启一包。 */
   function autoOpenOnline(dtSec) {
-    if (!(dtSec > 0) || !autoUnlocked()) return null;
+    if (!(dtSec > 0) || !autoUnlocked() || !autoEnabled()) return null;
     const packId = state.autoPack;
     let pack = packId && PK.PACKS[packId] && !PK.PACKS[packId].notForSale
       ? PK.PACKS[packId] : null;
@@ -1162,7 +1177,8 @@
     /* 自动开包没解锁就当没选包：离线只进币，卡留给玩家自己开。
      * 不在这里把 packId 清空 —— 玩家解锁前选过什么，解锁后直接沿用。 */
     const unlocked = autoUnlocked();
-    let pack = unlocked && packId && PK.PACKS[packId] && !PK.PACKS[packId].notForSale
+    const enabled = unlocked && autoEnabled();
+    let pack = enabled && packId && PK.PACKS[packId] && !PK.PACKS[packId].notForSale
       ? PK.PACKS[packId] : null;
     let packFallback = false;
     /* 兜底（不是自动选包）：玩家手选了一个候选池已抽干的定向包 —— 比如精选包把 SR 以上收完后，
@@ -1391,6 +1407,7 @@
       giftSystemVersion: 1,
       seenPacks: state.seenPacks.slice(),
       autoPack: state.autoPack,
+      autoEnabled: state.autoEnabled !== false,
       legendLeft: state.legendLeft,
       legendClaimed: state.legendClaimed.slice(),
       milestoneClaimed: (state.milestoneClaimed || []).slice(),
@@ -1439,6 +1456,7 @@
     state.giftSystemVersion = 1;
     state.seenPacks = snap.seenPacks || ['standard'];
     state.autoPack = snap.autoPack !== undefined ? snap.autoPack : 'standard';
+    state.autoEnabled = snap.autoEnabled !== false; // 老存档沿用旧版默认开启状态
     state.legendLeft = 0;
     state.legendClaimed = snap.legendClaimed || [];
     state.milestoneClaimed = (snap.milestoneClaimed || []).map(String);
@@ -1585,7 +1603,7 @@
   window.SC = window.SC || {};
   window.SC.eco = {
     SAVE_KEY, SAVE_VERSION, SLOT_MILESTONES, OFFLINE_BASE_H, OFFLINE_MAX_H, OFFLINE_MILESTONES, LEGEND_GRANTS,
-    AUTO_UNLOCK_LEVEL, autoUnlocked, COLLECTION_MILESTONES,
+    AUTO_UNLOCK_LEVEL, autoUnlocked, autoEnabled, autoOpenCountdown, setAutoEnabled, COLLECTION_MILESTONES,
     setOutputDiv, outputDiv,
     attach, reset, seedStarters,
     slotsFor, nextSlotAt, offlineCapSec, offlineCapHours, levelInfo,
