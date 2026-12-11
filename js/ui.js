@@ -2518,7 +2518,10 @@
     const cells = $('dstats').children;
     if (cells.length % 2 === 1) cells[cells.length - 1].classList.add('wide');
     $('dappid').textContent = 'AppID ' + P.appidAt(i);
-    $('dcodeText').textContent = '固定交换码 · ' + P.exchangeCodeAt(i);
+    $('dcodeBtn').hidden = !ECO.hasOwned(i);
+    $('dcodeText').textContent = ECO.hasOwned(i)
+      ? '固定交换码 · ' + P.exchangeCodeAt(i)
+      : '收录这款游戏后可复制交换码';
 
     setHeroCover(i);
     DISC.paintSoloDisc($('ddiscCv'), i, 88, true);
@@ -2674,7 +2677,7 @@
   });
 
   $('dcodeBtn').addEventListener('click', async () => {
-    if (detailIdx < 0) return;
+    if (detailIdx < 0 || !ECO.hasOwned(detailIdx)) return;
     const code = P.exchangeCodeAt(detailIdx);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2694,7 +2697,7 @@
   });
 
   $('exchangeInput').addEventListener('input', () => {
-    $('exchangeInput').value = $('exchangeInput').value.replace(/\D/g, '').slice(0, 11);
+    $('exchangeInput').value = $('exchangeInput').value.replace(/\D/g, '').slice(0, 17);
     $('exchangeMessage').textContent = '';
   });
   $('exchangeRedeem').addEventListener('click', () => {
