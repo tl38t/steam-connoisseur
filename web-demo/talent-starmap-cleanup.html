@@ -251,7 +251,8 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   const MIN_ZOOM=.72,MAX_ZOOM=4.5;
   function clampView(){
     const r=viewport.getBoundingClientRect();
-    const maxX=r.width*Math.max(.22,(view.zoom-1)/2)+2,maxY=r.height*Math.max(.22,(view.zoom-1)/2)+2;
+    /* 允许将外圈节点拖到视野中心，边缘可浏览范围按星图外圈而非画布框计算。 */
+    const maxX=r.width*view.zoom*.5,maxY=r.height*view.zoom*.5;
     view.x=Math.max(-maxX,Math.min(maxX,view.x));
     view.y=Math.max(-maxY,Math.min(maxY,view.y));
   }
