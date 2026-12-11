@@ -72,12 +72,18 @@
    * 分位没变就一次 DOM 都不写（0.047 币/秒时约 5Hz，不是每帧）。 */
   let lastCoinsStr = '';
   function renderTop() {
-    const c = ECO.state().coins;
+    const state = ECO.state();
+    const c = state.coins;
     const cs = walletStr(c);
     if (cs !== lastCoinsStr) {
       $('coins').textContent = cs;
       lastCoinsStr = cs;
     }
+    const talentPoints = Math.max(0, Math.floor(state.talentPoints || 0));
+    $('talentPointsTop').textContent = fmt(talentPoints);
+    $('talentPointDot').hidden = talentPoints === 0;
+    $('tabbar').querySelector('[data-tab="curator"]').setAttribute('aria-label',
+      talentPoints > 0 ? '鉴赏家，有未使用的鉴赏点' : '鉴赏家');
     $('cps').textContent = '+' + ECO.coinsPerSec().toFixed(3) + ' 币/秒';
     const owned = ECO.ownedCount(), N = P.count();
     const pct = owned / N * 100;
@@ -2392,7 +2398,7 @@
     if (!result.ok) { toast(result.reason === 'locked' ? '尚未达成这个里程碑' : '这个里程碑已经领取'); return; }
     playGameSound('reward');
     renderMilestones();
-    renderPacks(); renderHero(); curatorHead();
+    renderPacks(); renderHero(); curatorHead(); renderTop();
     const rewardNotices = [];
     if (result.rewardPacks > 0) rewardNotices.push('标准包 ×' + result.rewardPacks);
     for (const id of Object.keys(result.rewards || {})) {
