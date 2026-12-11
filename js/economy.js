@@ -251,6 +251,7 @@
   let POOL = null, BMAPI = null, PK = null;
   let state = null;
   let specialProdCount = 0;
+  let onlineAutoElapsed = 0;  // 页面在线时累计的自动开包冷却
   let owned = null;            // Uint8Array 位图
   let ownedCount = 0;
   let rarityCnt = [0, 0, 0, 0, 0, 0];
@@ -271,6 +272,7 @@
     owned = BMAPI.create(POOL.count());
     state = freshState();
     specialProdCount = 0;
+    onlineAutoElapsed = 0;
     return state;
   }
 
@@ -1101,6 +1103,28 @@
     return gain;
   }
 
+  /* 在线自动开包：与离线共用所选包与手速冷却；每次冷却开启一包。 */
+  function autoOpenOnline(dtSec) {
+    if (!(dtSec > 0) || !autoUnlocked()) return null;
+    const packId = state.autoPack;
+    let pack = packId && PK.PACKS[packId] && !PK.PACKS[packId].notForSale
+      ? PK.PACKS[packId] : null;
+    if (!pack) return null;
+    if (PK.remaining(pack) <= 0) {
+      const std = PK.PACKS.standard;
+      if (!std || PK.remaining(std) <= 0) return null;
+      pack = std;
+    }
+    onlineAutoElapsed = Math.min(autoCdSec(), onlineAutoElapsed + dtSec);
+    if (onlineAutoElapsed < autoCdSec() || state.coins < PK.priceOf(pack)) return null;
+    const result = openBatch(pack, 1);
+    if (result.packs > 0) {
+      onlineAutoElapsed = Math.max(0, onlineAutoElapsed - autoCdSec());
+      return { pack, result };
+    }
+    return null;
+  }
+
   /* 纯收益部分：O(1)，瞬时完成。 */
   function settleOffline(now) {
     const t = now || Date.now();
@@ -1124,6 +1148,7 @@
   const OFFLINE_PACKS_PER_HOUR = 50000;
 
   function settleOfflineAuto(now, opts) {
+    onlineAutoElapsed = 0; // 离线时段由本次结算处理，避免在线冷却重复计时
     const o = opts || {};
     const budgetMs = o.budgetMs || 10;
     const packId = o.packId !== undefined ? o.packId : state.autoPack;
@@ -1566,7 +1591,7 @@
     hasRevealedExchange, revealExchangeCode,
     collectionMilestones, claimCollectionMilestone,
     specialMilestones, claimSpecialMilestone, miscMilestones, claimMiscMilestone,
-    settleOffline, settleOfflineAuto, creditOnline,
+    settleOffline, settleOfflineAuto, creditOnline, autoOpenOnline,
     talentInfo, buyTalent, onTalentChange,
     snapshot, restore, hasOwned, ownedBm: () => owned, ownedCount: () => ownedCount,
     xpNow: () => xp, giftLvNow: () => giftLv,
