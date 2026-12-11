@@ -39,6 +39,7 @@
     core: { key: 'core', file: 'pool_core.js', plain: 'pool_core.json' },
     names: { key: 'names', file: 'pool_names.js', plain: 'pool_names.txt' },
     img: { key: 'img', file: 'pool_img.js', plain: 'pool_img.json' },
+    aliases: { key: 'aliases', file: 'pool_aliases.js', plain: 'pool_aliases.json' },
   };
   const COL = ['appid', 'rel', 'pos', 'neg', 'price', 'disc', 'tier', 'flags', 'owners'];
 
@@ -65,6 +66,7 @@
     byRarity: null,     // Array(6) of Uint32Array
     rarityCount: null,  // Array(6) 数量
     nameBlob: null,
+    nameOverrides: Object.create(null),
     nameOff: null,      // Uint32Array(N+1)
     imgMap: null,       // Map<idx, hash>
     hasImg: null,       // Uint8Array((N+7)>>3)
@@ -128,7 +130,8 @@
       const c = st.nameBlob.charCodeAt(b - 1);
       if (c === 32 || c === 9 || c === 13) b--; else break;
     }
-    return st.nameBlob.substring(a, b);
+    const original = st.nameBlob.substring(a, b);
+    return st.nameOverrides[st.cols.appid[i]] || original;
   }
 
   /* appid → 下标：二分（appid 严格升序，构建时断言） */
@@ -279,7 +282,10 @@
     if (st.namesReady) return Promise.resolve(true);
     if (st.namesLoading) return st.namesLoading;
     const L = loader || defaultLoader;
-    st.namesLoading = Promise.resolve(L(SEG.names)).then((txt) => {
+    st.namesLoading = Promise.all([
+      Promise.resolve().then(() => L(SEG.names)),
+      Promise.resolve().then(() => L(SEG.aliases)).catch(() => null),
+    ]).then(([txt, aliasesTxt]) => {
       const N = st.N;
       const sep = st.meta && st.meta.sep === '\\u0001' ? '\u0001' : '\n';
       const off = new Uint32Array(N + 1);
@@ -290,7 +296,10 @@
         p = j < 0 ? txt.length : j + 1;
       }
       off[N] = txt.length;
-      st.nameBlob = txt; st.nameOff = off; st.sepCode = sep.charCodeAt(0); st.namesReady = true;
+      st.nameBlob = txt;
+      try { st.nameOverrides = JSON.parse(aliasesTxt || '{}') || Object.create(null); }
+      catch (_) { st.nameOverrides = Object.create(null); }
+      st.nameOff = off; st.sepCode = sep.charCodeAt(0); st.namesReady = true;
       const cbs = st.namesCbs; st.namesCbs = [];
       for (const cb of cbs) { try { cb(); } catch (e) { console.warn(e); } }
       return true;
