@@ -716,8 +716,7 @@
   }
 
   /* ---------- 开包动作 ---------- */
-  /* 一次点击 = 一个包。批量只能来自离线结算（settleOfflineAuto），
-     所以这里不接 times 参数，避免又长出一条「一次开几十张」的旁路。 */
+  /* 玩家手动点击一次只开一包；批量离线结算和在线自动开包由各自逻辑处理。 */
   function openOnce() {
     if (st.busy) return;
     const p = curPack();
@@ -737,7 +736,7 @@
      * 只刷 top/recent/hero 的话，新解锁的包要等下一次 renderAll（读档/离线结算）才出现。 */
     renderTop(); renderRecent(); renderHero(); renderPacks();
     /* openBatch 已经把币、收藏、重复返还全部落库；这里只是回放，动画不碰事务。
-       手动开包走解捆演出，离线战报仍旧走 #reveal，两条路径互不干扰。 */
+       手动 / 在线自动开包走解捆演出，离线战报仍旧走 #reveal。 */
     if (window.SC.unbind && window.SC.unbind.play) {
       SC.unbind.play(p, r);
     } else {
@@ -1441,7 +1440,7 @@
       sel.addEventListener('change', () => {
         ECO.state().autoPack = sel.value;
         SAVE.markDirty();
-        toast('离线结算改用：' + sel.options[sel.selectedIndex].text);
+        toast('自动开包改用：' + sel.options[sel.selectedIndex].text);
       });
     }
     if (autoPackVer !== ECO.ownedCount()) {
@@ -1467,7 +1466,7 @@
     const autoOn = ECO.autoUnlocked();
     sel.disabled = !autoOn;
     $('autoPackTip').textContent = autoOn
-      ? '手选。定向包抽干后会回落标准包。'
+      ? '在线和离线自动使用此包；定向包抽干后会回落标准包。'
       : '鉴赏等级 20 后，在天赋树点亮「自动开包」。';
     $('capInfo').textContent = ECO.offlineCapHours() + ' 小时（收集越多越久，24 小时封顶）';
     const lr = SAVE.lastResult();
@@ -2793,7 +2792,16 @@
     /* dt 上限 60s：后台节流（setInterval 降到 1 次/分钟）时不算在线，
        把这段时长留给离线结算。creditOnline 内部会推进 state.last，
        否则「领取收益」会把在线这段时间再发一遍。 */
-    if (dt > 0 && dt < 60) ECO.creditOnline(dt, now);
+    if (dt > 0 && dt < 60) {
+      ECO.creditOnline(dt, now);
+      const auto = ECO.autoOpenOnline(dt);
+      if (auto && auto.result && auto.result.packs > 0) {
+        renderRecent(); renderPacks();
+        if (window.SC.unbind && window.SC.unbind.play) SC.unbind.play(auto.pack, auto.result);
+        else showResult(auto.pack, auto.result);
+        invalidateCollect();
+      }
+    }
     /* 图鉴窗口的最后一道兜底：把滚动条直接拖到列表深处时，scroll 事件实测会晚到
      * （本机 headless：scrollTop 已到 8,609,136，窗口还停在第 0 行，视口全空）。
      * 250ms 比对一次 scrollTop 的成本是一次属性读，换来「怎么拖都不会白屏」。 */
