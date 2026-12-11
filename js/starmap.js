@@ -54,11 +54,11 @@
     const EYE_CHAIN = T.EYE_CHAIN;
     const FUNC_COLOR = {
       display: '#8fa3b8', prod: '#e0b855', cd: '#ff9a4d',
-      eyeR: '#5ed6a8', eyeSR: '#66c0f4', eyeSSR: '#a97fe0', eyeUR: '#e0559a', rebate: '#4b8fc4',
+      autoOpen: '#77c99a', eyeR: '#5ed6a8', eyeSR: '#66c0f4', eyeSSR: '#a97fe0', eyeUR: '#e0559a', rebate: '#4b8fc4',
     };
     /* 全览时功能节点只写短名：内圈屏幕周长只有 ~2π×57≈358px，8 个节点塞全名必重叠 */
     const FUNC_SHORT = {
-      display: '展示位', prod: '钞能力', cd: '手速',
+      display: '展示位', prod: '钞能力', autoOpen: '自动', cd: '手速',
       eyeR: 'R', eyeSR: 'SR', eyeSSR: 'SSR', eyeUR: 'UR', rebate: '返利',
     };
 
@@ -233,6 +233,7 @@
     const abilityMarks = {
       display: 'M2 3h20v14H2z M5 6v8h14V6z M9 18h6v2h4v2H5v-2h4z',
       prod: 'M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22z M11 4h2v2h4v2h-6q-1 0-1 1t1 1h2a3 3 0 0 1 0 6v2h-2v-2H7v-2h6q1 0 1-1t-1-1h-2a3 3 0 0 1 0-6z',
+      autoOpen: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M12 6v6l4 2',
       cd: 'M13 1 2 14h8l-1 9L22 9h-9z',
       rebate: 'M3 10a9 9 0 0 1 14-6l2-2v7h-7l2-2a5 5 0 0 0-7 3z M21 14a9 9 0 0 1-14 6l-2 2v-7h7l-2 2a5 5 0 0 0 7-3z',
       eyeR: 'M1 12q11-15 22 0-11 15-22 0z M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4z',
