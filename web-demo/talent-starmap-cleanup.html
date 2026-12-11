@@ -25,6 +25,15 @@ h1{font-size:15px;margin:0;white-space:nowrap}
 .stats{display:flex;gap:7px;align-items:center;color:#9cb1c2;font-size:10px}
 .stats strong{color:var(--green)}
 .map-shell{position:relative;margin:auto;width:min(96vw,700px);overflow:hidden;border:1px solid #263d50;border-radius:14px;background:radial-gradient(circle at 50% 50%,rgba(57,105,128,.16),transparent 38%),linear-gradient(160deg,#101e2b,#08111a 78%);box-shadow:0 18px 44px #0006}
+.map-shell{touch-action:none;overscroll-behavior:contain;cursor:grab}
+.map-shell.dragging{cursor:grabbing}
+.star-map{transform-origin:50% 50%;will-change:transform;transition:transform .12s ease-out}
+.star-map.panning{transition:none}
+.map-controls{position:absolute;z-index:8;right:8px;bottom:8px;display:flex;align-items:center;gap:4px;padding:4px;border:1px solid #344d61;border-radius:8px;background:#0a1520dc;backdrop-filter:blur(8px)}
+.map-controls button{width:29px;height:29px;border:1px solid #334a5d;border-radius:5px;background:#122333;color:#d6e5ee;font-size:16px;line-height:1;cursor:pointer}
+.map-controls button:active{background:#244257}
+.map-controls output{min-width:37px;text-align:center;color:#a9bfce;font:10px/1 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+@media(max-width:440px){.map-controls{right:6px;bottom:6px;gap:3px}.map-controls button{width:27px;height:27px}}
 .map-shell:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(#d8edff86 .65px,transparent .8px);background-size:27px 27px;opacity:.17}
 .star-map{position:relative;width:100%;aspect-ratio:1/1}
 svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -109,6 +118,13 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
       </svg>
       <div class="core"><span class="symbol">✦</span><b>鉴赏家</b><small>Lv 20</small></div>
       <div id="nodeLayer"></div>
+    <div class="map-controls" aria-label="星图缩放">
+      <button type="button" data-map-action="out" aria-label="缩小星图">−</button>
+      <output id="zoomValue" aria-live="polite">100%</output>
+      <button type="button" data-map-action="in" aria-label="放大星图">+</button>
+      <button type="button" data-map-action="reset" aria-label="复位星图">↺</button>
+    </div>
+
     </div>
   </main>
   <section class="detail" aria-live="polite">
@@ -228,6 +244,92 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
     document.getElementById("modeLabel").textContent=readyOnly?"突出可升级天赋":"全览星图";
     draw();
   });
+  const viewport=document.querySelector(".map-shell");
+  const mapEl=document.getElementById("starMap");
+  const pointers=new Map();
+  const view={zoom:1,x:0,y:0};
+  let drag=null,pinch=null,dragged=false,suppressClickUntil=0;
+  const MIN_ZOOM=.72,MAX_ZOOM=3;
+  function clampView(){
+    const r=viewport.getBoundingClientRect();
+    const maxX=r.width*(view.zoom-1)/2+2,maxY=r.height*(view.zoom-1)/2+2;
+    view.x=Math.max(-maxX,Math.min(maxX,view.x));
+    view.y=Math.max(-maxY,Math.min(maxY,view.y));
+    if(view.zoom<=1){view.x=0;view.y=0}
+  }
+  function applyView(){
+    clampView();
+    mapEl.style.transform="translate("+view.x+"px,"+view.y+"px) scale("+view.zoom+")";
+    document.getElementById("zoomValue").textContent=Math.round(view.zoom*100)+"%";
+  }
+  function zoomAt(nextZoom,x,y){
+    const r=viewport.getBoundingClientRect();
+    const px=x-r.left-r.width/2,py=y-r.top-r.height/2;
+    const old=view.zoom;
+    view.zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,nextZoom));
+    view.x=px-((px-view.x)/old)*view.zoom;
+    view.y=py-((py-view.y)/old)*view.zoom;
+    applyView();
+  }
+  function pointDistance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+  function pointMid(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}
+  viewport.addEventListener("pointerdown",e=>{
+    if(e.target.closest(".map-controls"))return;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    dragged=false;
+    mapEl.classList.add("panning");
+    if(pointers.size===1)drag={id:e.pointerId,startX:e.clientX,startY:e.clientY,baseX:view.x,baseY:view.y};
+    if(pointers.size===2){
+      const pts=[...pointers.values()];
+      pinch={distance:pointDistance(pts[0],pts[1]),zoom:view.zoom,x:view.x,y:view.y,mid:pointMid(pts[0],pts[1])};
+      drag=null;
+    }
+  });
+  window.addEventListener("pointermove",e=>{
+    if(!pointers.has(e.pointerId))return;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size>=2&&pinch){
+      const pts=[...pointers.values()],mid=pointMid(pts[0],pts[1]);
+      const ratio=pointDistance(pts[0],pts[1])/Math.max(1,pinch.distance);
+      const r=viewport.getBoundingClientRect(),px=pinch.mid.x-r.left-r.width/2,py=pinch.mid.y-r.top-r.height/2;
+      const next=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,pinch.zoom*ratio));
+      view.zoom=next;
+      view.x=mid.x-r.left-r.width/2-((px-pinch.x)/pinch.zoom)*next;
+      view.y=mid.y-r.top-r.height/2-((py-pinch.y)/pinch.zoom)*next;
+      dragged=true;applyView();
+    }else if(pointers.size===1&&drag){
+      const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY;
+      if(Math.hypot(dx,dy)>6)dragged=true;
+      if(dragged){view.x=drag.baseX+dx;view.y=drag.baseY+dy;applyView()}
+    }
+  },{passive:true});
+  function finishPointer(e){
+    if(!pointers.has(e.pointerId))return;
+    pointers.delete(e.pointerId);
+    if(dragged)suppressClickUntil=Date.now()+350;
+    if(pointers.size<2)pinch=null;
+    if(pointers.size===1){
+      const [id,p]=[...pointers.entries()][0];
+      drag={id,startX:p.x,startY:p.y,baseX:view.x,baseY:view.y};
+    }else drag=null;
+    if(!pointers.size){mapEl.classList.remove("panning");dragged=false}
+  }
+  window.addEventListener("pointerup",finishPointer);
+  window.addEventListener("pointercancel",finishPointer);
+  viewport.addEventListener("click",e=>{
+    if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation()}
+  },true);
+  viewport.addEventListener("wheel",e=>{
+    e.preventDefault();zoomAt(view.zoom*Math.exp(-e.deltaY*.0015),e.clientX,e.clientY);
+  },{passive:false});
+  document.querySelector(".map-controls").addEventListener("click",e=>{
+    const button=e.target.closest("[data-map-action]");if(!button)return;
+    if(button.dataset.mapAction==="reset"){view.zoom=1;view.x=0;view.y=0;applyView();return}
+    const r=viewport.getBoundingClientRect();
+    zoomAt(view.zoom*(button.dataset.mapAction==="in"?1.25:.8),r.left+r.width/2,r.top+r.height/2);
+  });
+  window.addEventListener("resize",applyView);
+
   draw();
 })();
 </script>
