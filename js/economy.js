@@ -235,7 +235,7 @@
     packs: {
       name: '累计开包',
       thresholds: [10, 50, 100, 500, 2000, 10000, 50000],
-      talentPoints: [1, 2, 3, 5, 10, 20, 50],
+      talentPoints: [2, 4, 6, 10, 20, 40, 100],
     },
     duplicates: {
       name: '重复卡',
@@ -320,7 +320,7 @@
       xp: 0,
       giftLv: 1,
       talentRewardLv: 1,
-      talentMilestoneBackfillVersion: 1,
+      talentMilestoneBackfillVersion: 2,
       talents: T().freshTalents(),
     };
   }
@@ -848,6 +848,8 @@
           rewards[typePackId] = [5, 10, 10, 10, 15, 15][index];
         }
       }
+      const packMilestonePoints = MISC_MILESTONES.packs.talentPoints[index] || 0;
+      const talentPoints = packMilestonePoints * (key === 'all' ? 10 : 3);
       const thresholdCount = Math.ceil(totalCount * base.percent / 100);
       return {
         id,
@@ -858,6 +860,7 @@
         typeName,
         percent: base.percent,
         rewards,
+        talentPoints,
         currentCount,
         totalCount,
         thresholdCount,
@@ -890,10 +893,11 @@
       if (!PK.PACKS[packId] || n <= 0) continue;
       state.packInventory[packId] = inventoryCount(packId) + n;
     }
+    state.talentPoints = (state.talentPoints || 0) + (m.talentPoints || 0);
     state.milestoneClaimed = state.milestoneClaimed || [];
     state.milestoneClaimed.push(m.id);
     touch();
-    return { ok: true, rewards: Object.assign({}, m.rewards) };
+    return { ok: true, rewards: Object.assign({}, m.rewards), talentPoints: m.talentPoints || 0 };
   }
 
   function specialMilestones() {
@@ -1490,6 +1494,26 @@
         touch();
       }
       state.talentMilestoneBackfillVersion = 1;
+    }
+    if (state.talentMilestoneBackfillVersion < 2) {
+      let retroCollectionPoints = 0;
+      const stageIndex = new Map(COLLECTION_MILESTONES.map((m, index) => [String(m.percent), index]));
+      for (const id of state.milestoneClaimed) {
+        let match = /^(\d+)$/.exec(id);
+        let multiplier = 10;
+        if (!match) {
+          match = /^(?:rarity|type):\d+:(\d+)$/.exec(id);
+          multiplier = 3;
+        }
+        if (!match) continue;
+        const index = stageIndex.get(match[1]);
+        if (index !== undefined) retroCollectionPoints += (MISC_MILESTONES.packs.talentPoints[index] || 0) * multiplier;
+      }
+      if (retroCollectionPoints) {
+        state.talentPoints += retroCollectionPoints;
+        touch();
+      }
+      state.talentMilestoneBackfillVersion = 2;
     }
     specialProdCount = countClaimedSpecialProdBonuses(state.milestoneClaimed);
     state.talents = T().normalizeTalents(snap.talents);
