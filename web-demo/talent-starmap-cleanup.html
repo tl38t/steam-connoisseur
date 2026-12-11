@@ -103,7 +103,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
     <div class="points"><small>鉴赏点</small><b id="points">124</b></div>
   </header>
   <div class="actions">
-    <div class="hint">自由拖动 · 双指/滚轮缩放 · 绿色星点可升级 · ↺复位</div>
+    <div class="hint">手机拖动/双指缩放 · 桌面拖动/滚轮缩放 · ↺复位</div>
     <button id="readyOnly" class="action-btn" type="button" aria-pressed="false">突出可升级</button>
   </div>
   <div class="stats"><span>可升级 <strong id="readyCount">4 项</strong></span><span>·</span><span id="modeLabel">全览星图</span></div>
@@ -265,7 +265,7 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   function pointDistance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
   function pointMid(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}
   viewport.addEventListener("pointerdown",e=>{
-    if(e.target.closest(".map-controls"))return;
+    if(e.pointerType==="touch"||e.target.closest(".map-controls"))return;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     dragged=false;
     mapEl.classList.add("panning");
@@ -294,6 +294,62 @@ svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
       if(dragged){view.x=drag.baseX+dx;view.y=drag.baseY+dy;applyView()}
     }
   },{passive:true});
+  /* Android WebView fallback: handle native touch events directly instead of depending on pointer capture. */
+  const activeTouches=new Map();
+  let touchDrag=null,touchPinch=null,touchMoved=false;
+  function touchStart(e){
+    if(e.target.closest(".map-controls"))return;
+    for(const t of e.changedTouches)activeTouches.set(t.identifier,{x:t.clientX,y:t.clientY});
+    mapEl.classList.add("panning");
+    if(activeTouches.size>=2){
+      const pts=[...activeTouches.values()];
+      touchPinch={distance:pointDistance(pts[0],pts[1]),zoom:view.zoom,x:view.x,y:view.y,mid:pointMid(pts[0],pts[1])};
+      touchDrag=null;touchMoved=false;
+    }else{
+      const t=[...activeTouches.values()][0];
+      touchDrag={startX:t.x,startY:t.y,baseX:view.x,baseY:view.y};
+      touchPinch=null;touchMoved=false;
+    }
+  }
+  function touchMove(e){
+    if(!activeTouches.size)return;
+    e.preventDefault();
+    for(const t of e.changedTouches)if(activeTouches.has(t.identifier))activeTouches.set(t.identifier,{x:t.clientX,y:t.clientY});
+    if(activeTouches.size>=2&&touchPinch){
+      const pts=[...activeTouches.values()],mid=pointMid(pts[0],pts[1]);
+      const ratio=pointDistance(pts[0],pts[1])/Math.max(1,touchPinch.distance);
+      const r=viewport.getBoundingClientRect(),px=touchPinch.mid.x-r.left-r.width/2,py=touchPinch.mid.y-r.top-r.height/2;
+      const next=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,touchPinch.zoom*ratio));
+      view.zoom=next;
+      view.x=mid.x-r.left-r.width/2-((px-touchPinch.x)/touchPinch.zoom)*next;
+      view.y=mid.y-r.top-r.height/2-((py-touchPinch.y)/touchPinch.zoom)*next;
+      touchMoved=true;applyView();
+    }else if(activeTouches.size===1&&touchDrag){
+      const t=[...activeTouches.values()][0],dx=t.x-touchDrag.startX,dy=t.y-touchDrag.startY;
+      if(Math.hypot(dx,dy)>6)touchMoved=true;
+      if(touchMoved){view.x=touchDrag.baseX+dx;view.y=touchDrag.baseY+dy;applyView()}
+    }
+  }
+  function touchEnd(e){
+    for(const t of e.changedTouches)activeTouches.delete(t.identifier);
+    if(touchMoved)suppressClickUntil=Date.now()+350;
+    if(activeTouches.size>=2){
+      const pts=[...activeTouches.values()];
+      touchPinch={distance:pointDistance(pts[0],pts[1]),zoom:view.zoom,x:view.x,y:view.y,mid:pointMid(pts[0],pts[1])};
+      touchDrag=null;touchMoved=false;
+    }else if(activeTouches.size===1){
+      const t=[...activeTouches.values()][0];
+      touchDrag={startX:t.x,startY:t.y,baseX:view.x,baseY:view.y};
+      touchPinch=null;touchMoved=false;
+    }else{
+      touchDrag=null;touchPinch=null;touchMoved=false;mapEl.classList.remove("panning");
+    }
+  }
+  viewport.addEventListener("touchstart",touchStart,{passive:true});
+  viewport.addEventListener("touchmove",touchMove,{passive:false});
+  viewport.addEventListener("touchend",touchEnd,{passive:true});
+  viewport.addEventListener("touchcancel",touchEnd,{passive:true});
+
   function finishPointer(e){
     if(!pointers.has(e.pointerId))return;
     pointers.delete(e.pointerId);
