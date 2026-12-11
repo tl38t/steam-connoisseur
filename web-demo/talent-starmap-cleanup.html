@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>鉴赏家星图整理预览</title>
+<style>
+:root{color-scheme:dark;--bg:#080e16;--panel:#101b28;--panel2:#142334;--line:#2d4255;--ink:#dce8f2;--muted:#8fa4b8;--blue:#66c0f4;--green:#a4d007;--gold:#e0b855;--pink:#d988e8}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#1a3347 0,transparent 55%),radial-gradient(circle at 20% 35%,rgba(56,115,150,.11),transparent 23%),var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:980px;margin:auto;padding:20px 18px 48px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:11px}
+.brand-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid #91bccd;background:radial-gradient(circle at 36% 30%,#c7e6e9,#507b8e 34%,#1a3042 70%);box-shadow:0 0 24px #66c0f433;font-size:19px;color:#07111a}
+h1{font-size:18px;line-height:1.2;margin:0}
+.sub{font-size:11px;color:var(--muted);margin-top:4px}
+.preview{border:1px solid #38546b;background:#102131;border-radius:999px;padding:7px 11px;color:#9ec8dc;font-size:11px;white-space:nowrap}
+.wallet{display:flex;align-items:center;gap:10px;padding:8px 13px;border:1px solid #364b5d;border-radius:9px;background:#101c29;white-space:nowrap}
+.wallet small{display:block;color:var(--muted);font-size:10px}
+.wallet b{font-size:17px;color:var(--green);font-variant-numeric:tabular-nums}
+.status{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:9px;margin-bottom:14px}
+.stat{padding:11px 13px;border:1px solid #26394c;border-radius:9px;background:linear-gradient(135deg,#122131,#0d1722)}
+.stat small{display:block;color:var(--muted);font-size:10px}
+.stat strong{display:block;font-size:14px;margin-top:3px}
+.stat.ready-count strong{color:var(--green)}
+.board{position:relative;overflow:hidden;border:1px solid #263c50;border-radius:14px;background:linear-gradient(180deg,rgba(18,34,49,.96),rgba(9,17,26,.97));padding:18px 16px 16px}
+.board:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(#cfe4ef55 .7px,transparent .8px);background-size:37px 37px;opacity:.14}
+.board-head{position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 2px 18px}
+.board-head b{font-size:13px}
+.board-head small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.filter{border:1px solid #35526a;border-radius:6px;background:#112638;color:#a9dafa;padding:6px 9px;font-size:10px;cursor:pointer}
+.filter.on{background:#253d22;border-color:#8ab40a;color:#d5f28a}
+.map{position:relative}
+.root-node{position:relative;z-index:2;margin:0 auto 31px;width:164px;padding:10px;border:1px solid #d2b65b;border-radius:12px;background:linear-gradient(145deg,#3a3322,#151c22 64%);text-align:center;box-shadow:0 0 25px #e0b85524}
+.root-node .orb{display:grid;place-items:center;width:31px;height:31px;margin:0 auto 5px;border:1px solid #f4df92;border-radius:50%;color:#f5da75;background:radial-gradient(circle at 32% 28%,#f5e8ae,#8a7340 45%,#20252b 76%);font-size:14px}
+.root-node b{font-size:12px}
+.root-node small{display:block;margin-top:2px;color:#b8aa78;font-size:9px}
+.tree-lines{position:absolute;z-index:0;left:10%;top:51px;width:80%;height:83px;overflow:visible}
+.tree-lines path{fill:none;stroke:#526b7e;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.tree-lines .active{stroke:#a4d007;stroke-width:2;filter:drop-shadow(0 0 4px #a4d00799)}
+.branches{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.branch{min-width:0;border:1px solid #2b4053;border-radius:11px;background:linear-gradient(160deg,#152536,#0e1822);padding:12px}
+.branch-head{display:flex;align-items:center;gap:8px;padding-bottom:9px;border-bottom:1px solid #263748;margin-bottom:9px}
+.branch-ico{flex:0 0 30px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--branch,#607d92);color:var(--branch,#a6bdce);font-size:14px}
+.branch-head b{font-size:12px}
+.branch-head small{display:block;color:var(--muted);font-size:9px}
+.nodes{display:grid;gap:7px}
+.node{position:relative;width:100%;display:flex;align-items:center;gap:8px;text-align:left;border:1px solid #3a5062;border-radius:8px;padding:8px 9px;background:#101b26;cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s}
+.node:hover{transform:translateY(-1px)}
+.node .glyph{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:50%;border:1px solid #526779;background:#1a2a38;color:#bfd1dc;font-size:12px}
+.node .name{min-width:0;flex:1;font-size:11px}
+.node .meta{display:block;color:#8ea2b4;font-size:9px;margin-top:1px}
+.node.ready{border-color:#9fc90a;background:linear-gradient(100deg,#273719,#142018);box-shadow:inset 0 0 16px #a4d00713,0 0 13px #a4d00718}
+.node.ready .glyph{border-color:#b5e23c;background:#9ac20e;color:#14200a;box-shadow:0 0 10px #a4d00755}
+.node.ready:after{content:"+";position:absolute;right:7px;top:-6px;width:17px;height:17px;border:2px solid #101b26;border-radius:50%;background:var(--green);color:#15210a;text-align:center;font:bold 13px/13px Arial}
+.node.locked{opacity:.58;border-style:dashed}
+.node.maxed{border-color:#846d35}
+.node.maxed .glyph{border-color:#b7953b;color:#f2d47b}
+.state{margin-left:auto;flex:0 0 auto;color:#c4d2de;font-size:9px}
+.node.ready .state{padding:3px 5px;border-radius:4px;background:#a4d007;color:#15200a;font-weight:800}
+.node.maxed .state{color:#f2d47b}
+.legend{display:flex;flex-wrap:wrap;gap:8px 15px;margin:14px 3px 0;color:#9caebe;font-size:10px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px #a4d00788}
+.square{width:8px;height:8px;border:1px dashed #8193a1;border-radius:2px}
+.tick{color:#f2d47b;font-weight:bold;font-size:13px}
+.detail{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;margin-top:13px;padding:12px 13px;border:1px solid #38536a;border-radius:9px;background:#112131}
+.detail b{font-size:12px}
+.detail p{margin:3px 0 0;color:#9db0c0;font-size:10px}
+.upgrade{border:1px solid #add61e;border-radius:7px;background:linear-gradient(#b7e52c,#8eaf0c);color:#16200b;padding:8px 12px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.upgrade:disabled{border-color:#425463;background:#273541;color:#8a9baa;cursor:default}
+.path-panel{margin-top:16px;padding:15px;border:1px solid #2a4054;border-radius:11px;background:#0e1924}
+.path-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.path-title b{font-size:12px}
+.path-title small{color:var(--muted);font-size:9px}
+.path{display:flex;gap:8px;overflow:auto;padding:3px 2px 8px;scrollbar-color:#38566b transparent}
+.path-step{position:relative;flex:0 0 124px;min-height:70px;padding:9px;border:1px solid #344a5d;border-radius:8px;background:#14212e;cursor:pointer;text-align:left}
+.path-step:not(:last-child):after{content:"";position:absolute;width:9px;height:1px;top:50%;right:-9px;background:#7891a2}
+.path-step b{display:block;font-size:10px}
+.path-step small{display:block;color:#91a4b6;font-size:9px;margin-top:5px}
+.path-step.ready{border-color:#a4d007;box-shadow:0 0 13px #a4d00722}
+.path-step.ready b{color:#d7f27e}
+.path-step.locked{opacity:.5;border-style:dashed}
+.path-step.maxed b{color:#f2d47b}
+.branch-picker{display:flex;gap:6px;overflow:auto;margin-top:12px;padding-bottom:3px}
+.branch-picker button{flex:0 0 auto;border:1px solid #31485d;border-radius:999px;background:#101d29;color:#9fb3c3;padding:6px 9px;font-size:10px;cursor:pointer}
+.branch-picker button.active{border-color:#66c0f4;background:#152d40;color:#b6e4fb}
+.note{margin:15px 3px 0;color:#879bad;font-size:10px;line-height:1.6}
+@media(max-width:680px){
+ .wrap{padding:13px 11px 28px}
+ .top{align-items:flex-start}
+ .brand-icon{width:36px;height:36px}
+ h1{font-size:15px}
+ .preview{font-size:9px;padding:6px 8px}
+ .wallet{gap:6px;padding:7px 9px}
+ .wallet b{font-size:15px}
+ .status{gap:6px}
+ .stat{padding:9px 8px}
+ .stat strong{font-size:12px}
+ .board{padding:14px 10px 13px}
+ .branches{grid-template-columns:1fr;gap:9px}
+ .branch{padding:10px}
+ .tree-lines{display:none}
+ .root-node{margin-bottom:16px}
+ .branch:before{content:"";display:block;width:1px;height:10px;margin:-10px auto 0;background:#526b7e}
+ .detail{grid-template-columns:1fr auto}
+}
+@media(max-width:420px){
+ .top{flex-wrap:wrap}
+ .preview{margin-left:auto}
+ .wallet{margin-left:auto}
+ .status{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stat strong{font-size:11px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">✦</div>
+      <div><h1>鉴赏家星图</h1><div class="sub">结构与交互预览</div></div>
+    </div>
+    <span class="preview">独立 Demo · 不改正式存档</span>
+    <div class="wallet"><span><small>鉴赏点</small><b id="points">124</b></span><span aria-hidden="true" style="color:#5e7488">✦</span></div>
+  </header>
+
+  <section class="status" aria-label="天赋状态">
+    <div class="stat"><small>天赋进度</small><strong id="spent">已投入 18 点</strong></div>
+    <div class="stat ready-count"><small>现在可升级</small><strong id="readyCount">3 项</strong></div>
+    <div class="stat"><small>当前视图</small><strong id="viewName">总览</strong></div>
+  </section>
+
+  <main class="board">
+    <div class="board-head">
+      <div><b>天赋总览</b><small>分支各走自己的线路，点选节点查看效果与消耗</small></div>
+      <button class="filter" id="filterReady" type="button" aria-pressed="false">只看可升级</button>
+    </div>
+    <div class="map">
+      <div class="root-node">
+        <div class="orb">✦</div>
+        <b>鉴赏家 · Lv 20</b>
+        <small>成长核心</small>
+      </div>
+      <svg class="tree-lines" viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M300 0 V28 H100 V82"/>
+        <path class="active" d="M300 0 V82"/>
+        <path d="M300 28 H500 V82"/>
+      </svg>
+      <div class="branches" id="branches"></div>
+    </div>
+
+    <section class="detail" id="detail" aria-live="polite">
+      <div><b id="detailTitle">选中一项天赋</b><p id="detailText">绿色节点可以立即升级；点数不足与等级未达会显示具体条件。</p></div>
+      <button class="upgrade" id="upgrade" type="button" disabled>选择天赋</button>
+    </section>
+
+    <section class="path-panel">
+      <div class="path-title"><b id="pathTitle">分支路线：自动化</b><small>前置条件从左到右</small></div>
+      <div class="path" id="path"></div>
+      <div class="branch-picker" id="picker">
+        <button type="button" data-branch="efficiency">经营效率</button>
+        <button type="button" data-branch="auto" class="active">自动化</button>
+        <button type="button" data-branch="eye">眼力</button>
+        <button type="button" data-branch="packs">包类专精</button>
+      </div>
+    </section>
+
+    <div class="legend" aria-label="状态图例">
+      <span><i class="dot"></i>绿色：现在可升级</span>
+      <span><i class="square"></i>灰色：条件未满足</span>
+      <span><i class="tick">✓</i>金色：已点满</span>
+    </div>
+  </main>
+  <p class="note">预览重点：分支线路保持单向、节点状态高对比、手机上纵向展开；正式接入时，节点等级、鉴赏点和前置条件都读取现有天赋数据。</p>
+</div>
+<script>
+(function(){
+  const branches = [
+    {id:"efficiency", name:"经营效率", color:"#e0b855", icon:"◉", nodes:[
+      {id:"prod",name:"钞能力",glyph:"¥",meta:"Lv 2 / 20 · 每级提高币获取",state:"owned",level:2,max:20,cost:3,desc:"提高持续产币效率，满级效果 +30%。"},
+      {id:"display",name:"展示位",glyph:"▣",meta:"Lv 1 / 5 · 展示位容量",state:"ready",level:1,max:5,cost:4,desc:"增加一格展示位。下一次升级消耗 4 鉴赏点。"},
+      {id:"rebate",name:"鉴赏返利",glyph:"↻",meta:"Lv 5 / 25 · 重复卡返币",state:"locked",level:5,max:25,cost:5,desc:"提高重复卡返还比例；需要达到鉴赏家等级 20。",requirement:"鉴赏家 Lv 20"}
+    ]},
+    {id:"auto",name:"自动化",color:"#79ce9b",icon:"◷",nodes:[
+      {id:"autoOpen",name:"自动开包",glyph:"▶",meta:"未解锁 · 线上与离线自动开启",state:"ready",level:0,max:1,cost:1,desc:"解锁在线与离线自动开包。升级后，主页会出现统一启停开关。"},
+      {id:"cd",name:"手速",glyph:"⚡",meta:"等待前置：自动开包 1 级",state:"locked",level:0,max:30,cost:1,desc:"缩短自动开包倒计时；先解锁自动开包。",requirement:"先解锁自动开包"}
+    ]},
+    {id:"eye",name:"眼力",color:"#66c0f4",icon:"◉",nodes:[
+      {id:"eyeR",name:"眼力：R",glyph:"R",meta:"Lv 1 / 10 · 提高 R 出现权重",state:"ready",level:1,max:10,cost:3,desc:"提高 R 档游戏的抽取权重。"},
+      {id:"eyeSR",name:"眼力：SR",glyph:"SR",meta:"未解锁 · 需要 R 眼力 5 级",state:"locked",level:0,max:10,cost:2,desc:"解锁后提高 SR 档游戏出现权重。",requirement:"先将 R 眼力升至 5 级"},
+      {id:"eyeSSR",name:"眼力：SSR",glyph:"SS",meta:"未解锁 · 需要 SR 眼力 5 级",state:"locked",level:0,max:10,cost:3,desc:"解锁后提高 SSR 档游戏出现权重。",requirement:"先将 SR 眼力升至 5 级"}
+    ]}
+  ];
+  const packs=[
+    {name:"标准包议价",cost:1,state:"owned",info:"基础补给 · 每级降价 2%"},
+    {name:"大量包议价",cost:1,state:"ready",info:"基础补给 · 现在可升级"},
+    {name:"稀有包议价",cost:3,state:"locked",info:"需要点亮基础补给分支"}
+  ];
+  const pathData={
+    efficiency:{title:"分支路线：经营效率",items:[
+      ["钞能力","Lv 2 · 消耗 3","owned"],["展示位","可升级 · 消耗 4","ready"],["鉴赏返利","需要 Lv 20","locked"]
+    ]},
+    auto:{title:"分支路线：自动化",items:[
+      ["自动开包","可升级 · 消耗 1","ready"],["手速","需要自动开包 1 级","locked"]
+    ]},
+    eye:{title:"分支路线：眼力",items:[
+      ["R 眼力","可升级 · 消耗 3","ready"],["SR 眼力","需要 R 眼力 5 级","locked"],["SSR 眼力","需要 SR 眼力 5 级","locked"],["UR 眼力","需要 SSR 眼力 5 级","locked"]
+    ]},
+    packs:{title:"分支路线：包类专精",items:packs.map(p=>[p.name,p.info,p.state])}
+  };
+
+  let points=124, selected=null, onlyReady=false, currentBranch="auto", spent=18;
+  const branchesEl=document.getElementById("branches");
+  function listNodes(){return branches.flatMap(b=>b.nodes.map(n=>Object.assign({branch:b},n)))}
+  function statusText(n){if(n.state==="ready")return "可升级";if(n.state==="maxed")return "✓";if(n.state==="locked")return "锁定";return "Lv "+n.level}
+  function renderBranches(){
+    branchesEl.innerHTML=branches.map(b=>{
+      const filtered=b.nodes.filter(n=>!onlyReady||n.state==="ready");
+      if(!filtered.length)return "";
+      return '<section class="branch" style="--branch:'+b.color+'"><div class="branch-head"><i class="branch-ico">'+b.icon+'</i><div><b>'+b.name+'</b><small>按前置顺序向外延伸</small></div></div><div class="nodes">'+filtered.map(n=>
+        '<button type="button" class="node '+n.state+'" data-id="'+n.id+'" aria-label="'+n.name+'，'+statusText(n)+'"><i class="glyph">'+n.glyph+'</i><span class="name">'+n.name+'<small class="meta">'+n.meta+'</small></span><span class="state">'+statusText(n)+'</span></button>'
+      ).join("")+'</div></section>';
+    }).join("");
+    document.getElementById("readyCount").textContent=listNodes().filter(n=>n.state==="ready").length+" 项";
+    branchesEl.querySelectorAll(".node").forEach(el=>el.addEventListener("click",()=>selectNode(el.dataset.id)));
+  }
+  function renderPath(){
+    const p=pathData[currentBranch];
+    document.getElementById("pathTitle").textContent=p.title;
+    document.getElementById("viewName").textContent=p.title.replace("分支路线：","");
+    document.getElementById("path").innerHTML=p.items.map((it,i)=>'<button type="button" class="path-step '+it[2]+'" data-step="'+i+'"><b>'+it[0]+'</b><small>'+it[1]+'</small></button>').join("");
+    document.getElementById("path").querySelectorAll(".path-step").forEach((el,i)=>el.addEventListener("click",()=>{
+      const key=currentBranch==="auto"?["autoOpen","cd"][i]:currentBranch==="eye"?["eyeR","eyeSR","eyeSSR","eyeUR"][i]:currentBranch==="efficiency"?["prod","display","rebate"][i]:null;
+      if(key) selectNode(key);
+    }));
+  }
+  function selectNode(id){
+    selected=listNodes().find(n=>n.id===id);
+    if(!selected && (id==="pack-1")) selected={name:"大量包议价",cost:1,state:"ready",desc:"降低该包价格。当前为可以升级状态。",level:0,max:20};
+    if(!selected)return;
+    document.getElementById("detailTitle").textContent=selected.name+" · "+(selected.state==="ready"?"可升级":statusText(selected));
+    document.getElementById("detailText").textContent=selected.desc+(selected.requirement?" 前置："+selected.requirement+"。":"");
+    const button=document.getElementById("upgrade");
+    button.disabled=selected.state!=="ready"||points<selected.cost;
+    button.textContent=selected.state!=="ready"?(selected.state==="maxed"?"已点满":"条件未满足"):points<selected.cost?"还差 "+(selected.cost-points)+" 点":"升级 · "+selected.cost+" 点";
+    document.querySelectorAll(".node").forEach(n=>n.classList.toggle("chosen",n.dataset.id===id));
+  }
+  function refreshWallet(){document.getElementById("points").textContent=points.toLocaleString("zh-CN");document.getElementById("spent").textContent="已投入 "+spent+" 点"}
+  document.getElementById("upgrade").addEventListener("click",()=>{
+    if(!selected||selected.state!=="ready"||points<selected.cost)return;
+    points-=selected.cost;spent+=selected.cost;
+    selected.level=(selected.level||0)+1;selected.state=selected.level>=selected.max?"maxed":"owned";
+    const node=branches.flatMap(b=>b.nodes).find(n=>n.id===selected.id);
+    if(node){node.state=selected.state;node.meta="Lv "+selected.level+" / "+node.max+" · 已升级";selected=node}
+    refreshWallet();renderBranches();renderPath();selectNode(selected.id);
+  });
+  document.getElementById("filterReady").addEventListener("click",e=>{
+    onlyReady=!onlyReady;e.currentTarget.classList.toggle("on",onlyReady);e.currentTarget.setAttribute("aria-pressed",String(onlyReady));e.currentTarget.textContent=onlyReady?"显示全部天赋":"只看可升级";renderBranches();
+  });
+  document.getElementById("picker").addEventListener("click",e=>{
+    const b=e.target.closest("button[data-branch]");if(!b)return;
+    currentBranch=b.dataset.branch;
+    document.querySelectorAll("#picker button").forEach(x=>x.classList.toggle("active",x===b));
+    renderPath();
+  });
+  renderBranches();renderPath();refreshWallet();
+})();
+</script>
+</body>
+</html>
