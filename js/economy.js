@@ -1208,7 +1208,7 @@
       gain: 0, packs: 0, cards: 0, newCount: 0, dupCount: 0,
       byRarityNew: [0, 0, 0, 0, 0, 0], bestNew: -1,
       newByR: [[], [], [], [], [], []],
-      sample: [], auto: true, packId: pack.id, packFallback,
+      sample: [], auto: true, packId: pack.id, packFallback, paused: false,
       slotGrew: false, legendGained: 0,
     };
     const hours = Math.max(1, Math.ceil(capped / 3600));
@@ -1220,6 +1220,20 @@
       function frame() {
         const t0 = Date.now();
         for (;;) {
+          if (!autoEnabled()) {
+            const remainingSec = Math.max(0, capped - h * 3600);
+            if (remainingSec > 0) {
+              const gain = coinsPerSec() * remainingSec;
+              state.coins += gain;
+              summary.gain += gain;
+            }
+            summary.paused = true;
+            summary.auto = false;
+            state.last = t;
+            touch();
+            resolve(summary);
+            return;
+          }
           if (!pendingHour) {
             if (h >= hours) {
               state.last = t;
