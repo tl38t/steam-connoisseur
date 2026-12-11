@@ -139,7 +139,7 @@
       levels: 5, gateFrom: 1, costs: g.costs, total: g.total });
 
     g = { costs: [1], total: 1 };
-    add({ id: 'autoOpen', kind: 'autoOpen', name: '自动开包', desc: '解锁离线自动开包',
+    add({ id: 'autoOpen', kind: 'autoOpen', name: '自动开包', desc: '解锁在线与离线自动开包',
       levels: 1, gateFrom: 6, costs: g.costs, total: g.total });
 
     g = geo(20);
