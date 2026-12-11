@@ -906,6 +906,7 @@
     if (s.talentPointsGained) meta.push('升级获得鉴赏点 ×' + fmt(s.talentPointsGained));
     if (s.legendGained) meta.push('收藏里程碑：名人包 ×' + s.legendGained + ' 已放入库存');
     if (s.locked) meta.push('鉴赏等级 20 后，在天赋树点亮「自动开包」');
+    else if (s.paused) meta.push('自动开包已停止，仅结算离线收益');
     else if (s.packs === 0 && s.gain > 0) meta.push('金币不足以开启一包');
     else if (s.packs === 0 && s.gain <= 0) meta.push('本次没有离线收益');
     if (p && s.packs > 0) meta.push('自动使用 ' + p.name);
@@ -984,6 +985,7 @@
       d.className = 'rpnone';
       d.textContent = s.packs > 0 ? '这一段时间没有开出新款。'
         : s.locked ? '自动开包尚未开放；离线收益已结算到钱包。'
+        : s.paused ? '自动开包已停止；离线收益已结算到钱包。'
         : s.gain > 0 ? '本次只结算了金币，没有开包。' : '本次没有离线收益。';
       box.appendChild(d);
     }
