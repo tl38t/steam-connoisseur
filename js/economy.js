@@ -1211,10 +1211,11 @@
       sample: [], auto: true, packId: pack.id, packFallback, paused: false,
       slotGrew: false, legendGained: 0,
     };
-    const hours = Math.max(1, Math.ceil(capped / 3600));
+    const hours = Math.ceil(capped / 3600);
     let h = 0;
-    let pendingHour = false;   // true = 当前小时的币还没开完
-    let hourPacks = 0;         // 本小时已开包数（见 OFFLINE_PACKS_PER_HOUR 的注释）
+    let pendingHour = false;   // true = 当前时段的币还没开完
+    let hourPacks = 0;         // 当前时段已开包数
+    let hourPackLimit = 0;     // 按当前时段实际秒数与手速冷却折算
 
     return new Promise((resolve) => {
       function frame() {
@@ -1248,6 +1249,7 @@
             summary.gain += gain;
             pendingHour = true;
             hourPacks = 0;
+            hourPackLimit = Math.min(OFFLINE_PACKS_PER_HOUR, Math.floor(span / autoCdSec()));
           }
           // 把这一小时的币开完（产能也随展示位提升而变，所以每小时都取最新产能）
           if (PK.remaining(pack) <= 0) {
@@ -1260,7 +1262,7 @@
             pendingHour = false; summary.exhausted = true; continue;
           }
           const packPrice = PK.priceOf(pack);
-          const perHourCap = Math.min(OFFLINE_PACKS_PER_HOUR, autoPacksPerHour());
+          const perHourCap = hourPackLimit;
           if (state.coins >= packPrice && hourPacks < perHourCap) {
             /* 每小时封顶：手速天赋决定 CD=180→15s，对应 20→240 包/小时。
              * 50000 是防篡改护栏。退款率满级 100% 时池子抽干后净支出=0，
