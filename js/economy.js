@@ -303,6 +303,7 @@
       xp: 0,
       giftLv: 1,
       talentRewardLv: 1,
+      talentMilestoneBackfillVersion: 0,
       talents: T().freshTalents(),
     };
   }
@@ -1364,6 +1365,7 @@
       xp: Math.round(xp),
       giftLv,
       talentRewardLv: Math.max(1, Math.floor(state.talentRewardLv || 1)),
+      talentMilestoneBackfillVersion: Math.max(0, Math.floor(state.talentMilestoneBackfillVersion || 0)),
       talents: T().normalizeTalents(state.talents),
     };
   }
@@ -1408,6 +1410,21 @@
     state.legendLeft = 0;
     state.legendClaimed = snap.legendClaimed || [];
     state.milestoneClaimed = (snap.milestoneClaimed || []).map(String);
+    state.talentMilestoneBackfillVersion = Math.max(0, Math.floor(snap.talentMilestoneBackfillVersion || 0));
+    if (state.talentMilestoneBackfillVersion < 1) {
+      const alreadyClaimed = new Set(state.milestoneClaimed);
+      let retroPoints = 0;
+      for (const milestone of DESIGNED_SPECIAL_MILESTONES) {
+        if (milestone.talentPoints > 0 && alreadyClaimed.has('special:' + milestone.id)) {
+          retroPoints += milestone.talentPoints;
+        }
+      }
+      if (retroPoints) {
+        state.talentPoints += retroPoints;
+        touch();
+      }
+      state.talentMilestoneBackfillVersion = 1;
+    }
     specialProdCount = countClaimedSpecialProdBonuses(state.milestoneClaimed);
     state.talents = T().normalizeTalents(snap.talents);
     /* 旧档没有 xp 字段：按当前稀有度计数补算一次新卡 XP（重复卡无从追溯，只能从 0 起）。
