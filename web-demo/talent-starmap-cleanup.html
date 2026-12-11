@@ -129,7 +129,7 @@ h1{font-size:18px;line-height:1.2;margin:0}
 
   <section class="status" aria-label="天赋状态">
     <div class="stat"><small>天赋进度</small><strong id="spent">已投入 18 点</strong></div>
-    <div class="stat ready-count"><small>现在可升级</small><strong id="readyCount">3 项</strong></div>
+    <div class="stat ready-count"><small>现在可升级</small><strong id="readyCount">4 项</strong></div>
     <div class="stat"><small>当前视图</small><strong id="viewName">总览</strong></div>
   </section>
 
@@ -180,8 +180,8 @@ h1{font-size:18px;line-height:1.2;margin:0}
 (function(){
   const branches = [
     {id:"efficiency", name:"经营效率", color:"#e0b855", icon:"◉", nodes:[
-      {id:"prod",name:"钞能力",glyph:"¥",meta:"Lv 2 / 20 · 每级提高币获取",state:"owned",level:2,max:20,cost:1,desc:"提高持续产币效率，满级效果 +30%。下一次升级消耗 1 鉴赏点。"},
-      {id:"display",name:"展示位",glyph:"▣",meta:"Lv 1 / 5 · 展示位容量",state:"ready",level:1,max:5,cost:4,desc:"增加一格展示位。下一次升级消耗 4 鉴赏点。"},
+      {id:"prod",name:"钞能力",glyph:"¥",meta:"Lv 2 / 20 · 下一档消耗 1 点",state:"ready",level:2,max:20,cost:1,costs:[1,1,1,1,1,3],desc:"提高持续产币效率，满级效果 +30%。下一次升级消耗 1 鉴赏点。"},
+      {id:"display",name:"展示位",glyph:"▣",meta:"Lv 1 / 5 · 展示位容量",state:"ready",level:1,max:5,cost:4,costs:[1,4,16,64,256],desc:"增加一格展示位。下一次升级消耗 4 鉴赏点。"},
       {id:"rebate",name:"鉴赏返利",glyph:"↻",meta:"Lv 5 / 25 · 重复卡返币",state:"locked",level:5,max:25,cost:5,desc:"提高重复卡返还比例；需要达到鉴赏家等级 20。",requirement:"鉴赏家 Lv 20"}
     ]},
     {id:"auto",name:"自动化",color:"#79ce9b",icon:"◷",nodes:[
@@ -189,7 +189,7 @@ h1{font-size:18px;line-height:1.2;margin:0}
       {id:"cd",name:"手速",glyph:"⚡",meta:"等待前置：自动开包 1 级",state:"locked",level:0,max:30,cost:1,desc:"缩短自动开包倒计时；先解锁自动开包。",requirement:"先解锁自动开包"}
     ]},
     {id:"eye",name:"眼力",color:"#66c0f4",icon:"◉",nodes:[
-      {id:"eyeR",name:"眼力：R",glyph:"R",meta:"Lv 1 / 10 · 提高 R 出现权重",state:"ready",level:1,max:10,cost:3,desc:"提高 R 档游戏的抽取权重。"},
+      {id:"eyeR",name:"眼力：R",glyph:"R",meta:"Lv 1 / 10 · 提高 R 出现权重",state:"ready",level:1,max:10,cost:3,costs:[1,3,5,7,9,11,13,15,17,19],desc:"提高 R 档游戏的抽取权重。"},
       {id:"eyeSR",name:"眼力：SR",glyph:"SR",meta:"未解锁 · 需要 R 眼力 5 级",state:"locked",level:0,max:10,cost:2,desc:"解锁后提高 SR 档游戏出现权重。",requirement:"先将 R 眼力升至 5 级"},
       {id:"eyeSSR",name:"眼力：SSR",glyph:"SS",meta:"未解锁 · 需要 SR 眼力 5 级",state:"locked",level:0,max:10,cost:3,desc:"解锁后提高 SSR 档游戏出现权重。",requirement:"先将 SR 眼力升至 5 级"}
     ]}
@@ -252,9 +252,9 @@ h1{font-size:18px;line-height:1.2;margin:0}
   document.getElementById("upgrade").addEventListener("click",()=>{
     if(!selected||selected.state!=="ready"||points<selected.cost)return;
     points-=selected.cost;spent+=selected.cost;
-    selected.level=(selected.level||0)+1;selected.state=selected.level>=selected.max?"maxed":"owned";
+    selected.level=(selected.level||0)+1;
     const node=branches.flatMap(b=>b.nodes).find(n=>n.id===selected.id);
-    if(node){node.state=selected.state;node.meta="Lv "+selected.level+" / "+node.max+" · 已升级";selected=node}
+    if(node){node.level=selected.level;node.cost=node.costs?node.costs[node.level]||0:node.cost;node.state=node.level>=node.max?"maxed":"ready";node.meta="Lv "+node.level+" / "+node.max+(node.state==="maxed"?" · 已点满":" · 下一档消耗 "+node.cost+" 点");selected=node}
     refreshWallet();renderBranches();renderPath();selectNode(selected.id);
   });
   document.getElementById("filterReady").addEventListener("click",e=>{
