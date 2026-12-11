@@ -79,9 +79,10 @@
 
     /* 功能节点角度 = 所辖组按包数加权平均；眼力 UR 无子组，挂在末端。
      * 只带一个子组时故意偏 −8°：否则功能和品类落在同一条射线上，标签在屏幕上叠成一行。 */
+    let orphanFuncIndex = 0;
     D.funcs.forEach((f) => {
       const kids = D.groups.filter((g) => g.parent === f.id);
-      if (!kids.length) { f.ang = LAST_END + 9; return; }
+      if (!kids.length) { f.ang = LAST_END + 9 + orphanFuncIndex++ * 12; return; }
       if (kids.length === 1) { f.ang = kids[0].ang - 8; return; }
       let sw = 0, s = 0;
       kids.forEach((g) => { const w = g.packIds.length; sw += w; s += g.ang * w; });
