@@ -286,6 +286,9 @@
       talentPoints: 0,          // 鉴赏点：由特殊/杂项里程碑奖励
       exchangeDate: localDayKey(),
       exchangeAttempts: 0,
+      exchangeDisplayCount: 0,
+      exchangeImportCount: 0,
+      exchangeRevealed: [],
       last: Date.now(),
       placed: [],
       recent: [],
@@ -1254,6 +1257,29 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
       '-' + String(d.getDate()).padStart(2, '0');
   }
+  function exchangeFee(count) {
+    const raw = 100 * Math.pow(1.5, Math.max(0, Math.floor(count || 0)));
+    if (!Number.isFinite(raw)) return Number.MAX_SAFE_INTEGER;
+    return Math.min(Number.MAX_SAFE_INTEGER, Math.round(raw * 100) / 100);
+  }
+  function exchangeDisplayFee() { return exchangeFee(state.exchangeDisplayCount); }
+  function exchangeImportFee() { return exchangeFee(state.exchangeImportCount); }
+  function hasRevealedExchange(i) {
+    if (i < 0 || i >= POOL.count()) return false;
+    return (state.exchangeRevealed || []).indexOf(POOL.appidAt(i)) >= 0;
+  }
+  function revealExchangeCode(i) {
+    if (i < 0 || i >= POOL.count() || !BMAPI.has(owned, i))
+      return { ok: false, reason: 'unowned' };
+    if (hasRevealedExchange(i)) return { ok: true, already: true, fee: 0 };
+    const fee = exchangeDisplayFee();
+    if (state.coins < fee) return { ok: false, reason: 'funds', fee, coins: state.coins };
+    state.coins = Math.round((state.coins - fee) * 100) / 100;
+    state.exchangeDisplayCount++;
+    state.exchangeRevealed.push(POOL.appidAt(i));
+    touch();
+    return { ok: true, fee, coins: state.coins };
+  }
   function exchangeStatus() {
     const today = localDayKey();
     if (state.exchangeDate !== today) {
@@ -1262,7 +1288,12 @@
       touch();
     }
     const used = Math.max(0, Math.floor(state.exchangeAttempts || 0));
-    return { used, remaining: Math.max(0, EXCHANGE_DAILY_LIMIT - used), limit: EXCHANGE_DAILY_LIMIT };
+    return {
+      used,
+      remaining: Math.max(0, EXCHANGE_DAILY_LIMIT - used),
+      limit: EXCHANGE_DAILY_LIMIT,
+      fee: exchangeImportFee(),
+    };
   }
   function redeemExchangeCode(code) {
     let status = exchangeStatus();
@@ -1273,7 +1304,11 @@
     const i = POOL.idxFromExchangeCode(code);
     if (i < 0) return { ok: false, reason: 'invalid', remaining: status.remaining };
     if (BMAPI.has(owned, i)) return { ok: false, reason: 'owned', index: i, remaining: status.remaining };
+    const fee = exchangeImportFee();
+    if (state.coins < fee) return { ok: false, reason: 'funds', index: i, fee, remaining: status.remaining };
 
+    state.coins = Math.round((state.coins - fee) * 100) / 100;
+    state.exchangeImportCount++;
     const r = POOL.rarityAt(i);
     BMAPI.set(owned, i);
     ownedCount++;
@@ -1287,7 +1322,7 @@
     grantLegend();
     if (giftLv < T().levelFromXp(xp)) grantLevelGifts({});
     touch();
-    return { ok: true, index: i, remaining: status.remaining };
+    return { ok: true, index: i, fee, remaining: status.remaining };
   }
 
   /* ---------- 快照 / 恢复（存档格式由 save.js 管） ---------- */
@@ -1302,6 +1337,9 @@
       coins: Math.round(state.coins * 100) / 100,
       exchangeDate: state.exchangeDate || '',
       exchangeAttempts: Math.max(0, Math.floor(state.exchangeAttempts || 0)),
+      exchangeDisplayCount: Math.max(0, Math.floor(state.exchangeDisplayCount || 0)),
+      exchangeImportCount: Math.max(0, Math.floor(state.exchangeImportCount || 0)),
+      exchangeRevealed: (state.exchangeRevealed || []).slice(),
       talentPoints: Math.max(0, Math.floor(state.talentPoints || 0)),
       last: state.last,
       owned: owned,                    // Uint8Array，save.js 转 base64
@@ -1342,6 +1380,9 @@
     state.coins = snap.coins || 0;
     state.exchangeDate = typeof snap.exchangeDate === 'string' ? snap.exchangeDate : '';
     state.exchangeAttempts = Math.max(0, Math.floor(snap.exchangeAttempts || 0));
+    state.exchangeDisplayCount = Math.max(0, Math.floor(snap.exchangeDisplayCount || 0));
+    state.exchangeImportCount = Math.max(0, Math.floor(snap.exchangeImportCount || 0));
+    state.exchangeRevealed = Array.isArray(snap.exchangeRevealed) ? snap.exchangeRevealed.slice() : [];
     state.talentPoints = Math.max(0, Math.floor(snap.talentPoints || 0));
     state.last = snap.last || Date.now();
     state.poolCount = snap.poolCount;
@@ -1490,7 +1531,8 @@
     placeCard, removeSlot, slotPriceAt,
     openBatch, openStockPack, openUntilBroke, optimizeSlots, growSlotsIfNeeded,
     inventoryCount, packInventory, pendingGiftCounts, claimLevelGifts,
-    exchangeStatus, redeemExchangeCode,
+    exchangeStatus, redeemExchangeCode, exchangeDisplayFee, exchangeImportFee,
+    hasRevealedExchange, revealExchangeCode,
     collectionMilestones, claimCollectionMilestone,
     specialMilestones, claimSpecialMilestone, miscMilestones, claimMiscMilestone,
     settleOffline, settleOfflineAuto, creditOnline,

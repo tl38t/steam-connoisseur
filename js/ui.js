@@ -1529,7 +1529,7 @@
   /* ---------- tab 切换 ---------- */
   function renderExchange() {
     const s = ECO.exchangeStatus();
-    $('exchangeUsage').textContent = '今日已输入 ' + s.used + ' / ' + s.limit + ' 次 · 还可输入 ' + s.remaining + ' 次';
+    $('exchangeUsage').textContent = '今日已输入 ' + s.used + ' / ' + s.limit + ' 次 · 还可输入 ' + s.remaining + ' 次 · 下次导入 ' + walletStr(s.fee) + ' 币';
     $('exchangeRedeem').disabled = s.remaining <= 0;
   }
 
@@ -2518,10 +2518,9 @@
     const cells = $('dstats').children;
     if (cells.length % 2 === 1) cells[cells.length - 1].classList.add('wide');
     $('dappid').textContent = 'AppID ' + P.appidAt(i);
-    $('dcodeBtn').hidden = !ECO.hasOwned(i);
-    $('dcodeText').textContent = ECO.hasOwned(i)
-      ? '固定交换码 · ' + P.exchangeCodeAt(i)
-      : '收录这款游戏后可复制交换码';
+    const ownedForCode = ECO.hasOwned(i);
+    const revealedCode = ECO.hasRevealedExchange(i);
+    renderDetailExchange(i);
 
     setHeroCover(i);
     DISC.paintSoloDisc($('ddiscCv'), i, 88, true);
@@ -2678,6 +2677,19 @@
 
   $('dcodeBtn').addEventListener('click', async () => {
     if (detailIdx < 0 || !ECO.hasOwned(detailIdx)) return;
+    if (!ECO.hasRevealedExchange(detailIdx)) {
+      const result = ECO.revealExchangeCode(detailIdx);
+      if (!result.ok) {
+        toast(result.reason === 'funds'
+          ? '余额不足，显示交换码需要 ' + walletStr(result.fee) + ' 币'
+          : '请先收录这款游戏');
+        return;
+      }
+      renderDetailExchange(detailIdx);
+      renderTop();
+      toast('已花费 ' + walletStr(result.fee) + ' 币显示交换码');
+      return;
+    }
     const code = P.exchangeCodeAt(detailIdx);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2709,6 +2721,7 @@
         limit: '今天的 10 次输入机会已用完。',
         invalid: '交换码无效，请检查后再试。',
         owned: '这款游戏已经在你的图鉴里了。',
+        funds: '余额不足，导入交换码需要 ' + walletStr(result.fee) + ' 币。',
       };
       $('exchangeMessage').textContent = messages[result.reason] || '兑换失败。';
       return;
@@ -2720,6 +2733,19 @@
     switchTab('col');
     openDetail(result.index);
   });
+
+  function renderDetailExchange(i) {
+    if (i < 0) return;
+    const ownedForCode = ECO.hasOwned(i);
+    const revealedCode = ECO.hasRevealedExchange(i);
+    $('dcodeBtn').hidden = !ownedForCode;
+    $('dcodeBtn').textContent = revealedCode ? '复制交换码' : '显示交换码 · ' + walletStr(ECO.exchangeDisplayFee()) + ' 币';
+    $('dcodeText').textContent = !ownedForCode
+      ? '收录这款游戏后可付费显示交换码'
+      : revealedCode
+        ? '固定交换码 · ' + P.exchangeCodeAt(i)
+        : '显示费用 · ' + walletStr(ECO.exchangeDisplayFee()) + ' 币';
+  }
 
   $('dclose').addEventListener('click', closeDetail);
   $('dpkCancel').addEventListener('click', () => $('dpick').classList.remove('show'));
