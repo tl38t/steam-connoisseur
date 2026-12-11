@@ -96,8 +96,8 @@
     const enabled = ECO.autoEnabled();
     const toggle = $('autoToggle');
     toggle.disabled = !unlocked;
-    toggle.setAttribute('aria-checked', String(enabled));
-    $('autoToggleText').textContent = enabled ? '开启' : '停止';
+    toggle.setAttribute('aria-checked', String(unlocked && enabled));
+    $('autoToggleText').textContent = !unlocked ? '未解锁' : enabled ? '开启' : '停止';
     $('autoState').textContent = !unlocked ? '鉴赏等级 20 解锁自动开包'
       : enabled ? '在线与离线自动开包已开启' : '在线与离线自动开包已停止';
     const seconds = ECO.autoOpenCountdown();
